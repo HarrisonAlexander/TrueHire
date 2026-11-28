@@ -138,12 +138,14 @@ function Invoke-ThGeneration {
             throw $failure
         }
         $now = [DateTime]::UtcNow.ToString('o')
+        $comparison = Get-ThComparisonQuestions   # core\Flags.ps1: Catalog + Authored Questions, read once
         $records = @(foreach ($q in $parsed.items) {
             [ordered]@{ id = (New-ThSuggestionId); kind = 'question'; status = 'pending'
                 category_id = $Category.id; category_name = $Category.name; probe = $q.probe; guide = $q.guide
                 requisition_id = $(if ($Requisition) { $Requisition.id } else { $null })
                 requisition_title = $(if ($Requisition) { $Requisition.title } else { $null })
-                engine = $Engine; model = $model; created_at = $now }
+                engine = $Engine; model = $model; created_at = $now
+                flags = (Get-ThSuggestionFlags -Probe $q.probe -Comparison $comparison) }
         })
         Add-ThSuggestions $records
         Add-ThEvent 'review_changed' @{}

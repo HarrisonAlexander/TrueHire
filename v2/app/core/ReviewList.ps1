@@ -7,7 +7,8 @@
 #       "category_id": "Problem_Solving", "category_name": "Problem Solving",
 #       "probe": "...", "guide": "...",
 #       "requisition_id": "req-..." | null, "requisition_title": "..." | null,
-#       "engine": "anthropic", "model": "...", "created_at": "2026-11-28T14:00:00.0000000Z" } ] }
+#       "engine": "anthropic", "model": "...", "created_at": "2026-11-28T14:00:00.0000000Z",
+#       "flags": [ ...see core\Flags.ps1 ] } ] }
 # Every Suggestion in the file is pending: accepting moves it out, rejecting deletes it (ticket 03).
 
 function Get-ThReviewListPath { Join-Path (Get-ThTrueHireDataFolder) 'review-list.json' }

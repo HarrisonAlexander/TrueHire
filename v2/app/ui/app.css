@@ -110,3 +110,9 @@ legend { color: var(--muted); font-size: 12px; padding: 0 4px; }
 .review-edit-actions { display: flex; gap: 8px; }
 .authored-group { max-width: 900px; margin-top: var(--gap); }
 .authored-group h3 { margin: 0; }
+
+/* Suggestion flags (core\Flags.ps1): warnings, never blocks */
+.item .flag { font-size: 13px; }
+.item .flag .pill { margin-right: 4px; }
+.item .flag.duplicate .pill { background: var(--wait-bg); color: var(--wait-fg); }
+.item .flag.risky .pill { background: var(--bad-bg); color: var(--bad-fg); }
