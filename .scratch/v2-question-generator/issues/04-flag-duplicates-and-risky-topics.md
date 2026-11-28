@@ -6,9 +6,9 @@
 
 **Status:** ready-for-agent
 
-- [ ] Flags are computed when Suggestions are created and shown in the Review list with a short reason, such as the matching Question or the topic hit
-- [ ] Near-duplicate checks compare against both the Catalog and the Authored Questions
-- [ ] Risky-topic checks cover at least age, family or marital status, pregnancy, health or disability, religion, nationality or national origin, and race
-- [ ] A flagged Suggestion can still be edited, accepted or rejected
-- [ ] Both checks are deterministic and run locally; they make no extra AI call
-- [ ] Pester tests cover an exact duplicate, a reworded near-duplicate, a clearly distinct Question, each risky topic, and a clean Question with no flags
+- [x] Flags are computed when Suggestions are created and shown in the Review list with a short reason, such as the matching Question or the topic hit
+- [x] Near-duplicate checks compare against both the Catalog and the Authored Questions
+- [x] Risky-topic checks cover at least age, family or marital status, pregnancy, health or disability, religion, nationality or national origin, and race
+- [x] A flagged Suggestion can still be edited, accepted or rejected (flags never block and are saved and shown; verified over HTTP in tests\Flags.Tests.ps1 after merging ticket 03)
+- [x] Both checks are deterministic and run locally; they make no extra AI call
+- [x] Pester tests cover an exact duplicate, a reworded near-duplicate, a clearly distinct Question, each risky topic, and a clean Question with no flags

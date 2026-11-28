@@ -31,6 +31,7 @@ app\
     ReviewActions.ps1        edit, accept and reject Suggestions
     AuthoredQuestions.ps1    the Authored Questions file (authored-questions.json; format in docs\authored-questions.md)
     Generator.ps1            the question generator: prompt, reply validation + one retry, timeout watchdog, cancel
+    Flags.ps1                Suggestion flags: near-duplicate (Catalog + Authored Questions) and risky topic
   actions\*.ps1              one file per action the UI can run (none yet; the framework's demo actions live in
                              tests\fixtures\actions, loaded only with Start-TrueHire.ps1 -TestActionsDir)
   window\Show-ThWindow.ps1   the window host (WinForms + WebView2); lib\ = WebView2 SDK assemblies + loaders
@@ -65,7 +66,23 @@ tests\                       Pester 5 under 5.1: TestHelpers.ps1 + *.Tests.ps1
   the turn's handle the same way `POST /api/generate/cancel` does.
 - Valid Suggestions are appended in one locked write to `<TrueHire data folder>\review-list.json` (v2-owned, ADR 0002):
   `{ version: 1, suggestions: [{ id, kind: 'question', status: 'pending', category_id, category_name, probe, guide,
-  requisition_id, requisition_title, engine, model, created_at }] }`. Every entry in the file is pending.
+  requisition_id, requisition_title, engine, model, created_at, flags }] }`. Every entry in the file is pending.
+
+## Suggestion flags (core\Flags.ps1)
+
+- `flags` is computed once, when a Suggestion is created (`Invoke-ThGeneration`), and shown in the Review list with its
+  `reason`. Flags warn and never block: a flagged Suggestion can still be edited, accepted or rejected. Older entries
+  without `flags` show none.
+- Both checks are deterministic and local; they make no AI call.
+- Near-duplicate (`{ kind: 'duplicate', source: 'catalog'|'authored', category_id, category_name, match, score, reason }`):
+  the Probe against every Catalog Question and every Authored Question in any Category (`Get-ThComparisonQuestions`),
+  by a Dice coefficient over content words (stop words and interview framing dropped, light stemming). The best match
+  at or above 0.6 is flagged.
+- Risky topic (`{ kind: 'risky', topic, hit, reason }`): one flag per protected topic whose word list the Probe hits:
+  age, family or marital status, pregnancy, health or disability, religion, nationality or national origin, race, sex
+  or gender, sexual orientation.
+- Authored Questions come from `Read-ThAuthoredQuestions` (core\AuthoredQuestions.ps1, format in`
+  `docs\authored-questions.md`) via `Read-ThAuthoredQuestionsForFlags`; a missing or unreadable file counts as none.
 
 ## Working the Review list and Authored Questions (core\ReviewActions.ps1, core\AuthoredQuestions.ps1)
 
