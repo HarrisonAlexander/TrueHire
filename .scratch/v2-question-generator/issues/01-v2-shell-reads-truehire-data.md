@@ -8,11 +8,11 @@ This ticket also sets up v2's test harness and the guard that enforces the one-w
 
 **Status:** ready-for-agent
 
-- [ ] v2 launches from its launcher and shows the 13 Catalog Categories (name and description)
-- [ ] v2 lists the Requisitions found in the configured TrueHire data folder, and shows an empty state when there are none or the folder doesn't exist
-- [ ] A setting changes the TrueHire data folder, and the lists reflect it without a restart
-- [ ] v2 never writes v1's Requisition, Kit or Candidate files
-- [ ] A Pester harness starts v2 hidden against a temporary TrueHire data folder seeded with sample v1 files, and drives it over HTTP
-- [ ] A test proves v1's Requisition, Kit and Candidate files are byte-for-byte unchanged after v2 has run and served requests
-- [ ] The scaffold carries no reference to the old product name or art; the template's demo routes and screens that v2 doesn't need are removed
-- [ ] The framework's own test suite still passes inside v2
+- [x] v2 launches from its launcher and shows the 13 Catalog Categories (name and description)
+- [x] v2 lists the Requisitions found in the configured TrueHire data folder, and shows an empty state when there are none or the folder doesn't exist
+- [x] A setting changes the TrueHire data folder, and the lists reflect it without a restart
+- [x] v2 never writes v1's Requisition, Kit or Candidate files
+- [x] A Pester harness starts v2 hidden against a temporary TrueHire data folder seeded with sample v1 files, and drives it over HTTP
+- [x] A test proves v1's Requisition, Kit and Candidate files are byte-for-byte unchanged after v2 has run and served requests
+- [x] The scaffold carries no reference to the old product name or art; the template's demo routes and screens that v2 doesn't need are removed
+- [x] The framework's own test suite still passes inside v2
