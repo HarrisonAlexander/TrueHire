@@ -8,7 +8,7 @@ The provider defaults to the Anthropic API on first run, and the manager can ent
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [x] The manager can choose a Catalog Category, an optional Requisition and a count from 1 to 10, then start generation
 - [x] The prompt includes the Category's name, its description and its existing Catalog Questions as style examples, plus the Requisition's title when one is chosen

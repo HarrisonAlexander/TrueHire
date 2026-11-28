@@ -4,7 +4,7 @@
 
 **Blocked by:** 02
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [x] Flags are computed when Suggestions are created and shown in the Review list with a short reason, such as the matching Question or the topic hit
 - [x] Near-duplicate checks compare against both the Catalog and the Authored Questions

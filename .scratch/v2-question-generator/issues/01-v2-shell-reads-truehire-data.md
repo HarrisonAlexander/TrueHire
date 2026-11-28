@@ -6,7 +6,7 @@ This ticket also sets up v2's test harness and the guard that enforces the one-w
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [x] v2 launches from its launcher and shows the 13 Catalog Categories (name and description)
 - [x] v2 lists the Requisitions found in the configured TrueHire data folder, and shows an empty state when there are none or the folder doesn't exist

@@ -4,7 +4,7 @@
 
 **Blocked by:** 03
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [x] The Question Library lists Authored Questions under their Category with a visible "authored" label, and they are searchable
 - [x] Build from Catalog lets the manager tick Authored Questions alongside shipped ones, and the Kit stores its own copy

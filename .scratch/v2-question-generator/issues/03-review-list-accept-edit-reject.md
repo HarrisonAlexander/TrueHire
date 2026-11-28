@@ -6,7 +6,7 @@ This ticket fixes the Authored Questions file format that v1 will read in ticket
 
 **Blocked by:** 02
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [x] The manager can edit a pending Suggestion's Probe and Guide, and the edit is saved
 - [x] Accepting removes the Suggestion from the Review list and adds it as an Authored Question with its Category, Probe, Guide and the date it was accepted
