@@ -28,12 +28,14 @@ app\
   routes\*.ps1               HTTP API, one file per area
     TrueHireData.ps1         TrueHire (v1) data, read-only: Catalog, Requisitions, data folder setting, v1-file write guard
     ReviewList.ps1           the Review list file (review-list.json in the TrueHire data folder): read, append
+    ReviewActions.ps1        edit, accept and reject Suggestions
+    AuthoredQuestions.ps1    the Authored Questions file (authored-questions.json; format in docs\authored-questions.md)
     Generator.ps1            the question generator: prompt, reply validation + one retry, timeout watchdog, cancel
   actions\*.ps1              one file per action the UI can run (none yet; the framework's demo actions live in
                              tests\fixtures\actions, loaded only with Start-TrueHire.ps1 -TestActionsDir)
   window\Show-ThWindow.ps1   the window host (WinForms + WebView2); lib\ = WebView2 SDK assemblies + loaders
   ui\                        index.html, app.css (tokens), theme.js, app.js (th core), tabs.js, ai.js, truehire.js,
-                             generator.js, settings.js, icon.ico
+                             generator.js, review.js (Review list buttons), authored.js, settings.js, icon.ico
 data\                        runtime (git-ignored): settings.json, secrets.json, truehire.log, truehire.lock,
                              webview-<port>\ (WebView2 profile, deleted on exit), t\ (scratch, emptied at launch; t\tmp = %TEMP%)
 tests\                       Pester 5 under 5.1: TestHelpers.ps1 + *.Tests.ps1
@@ -64,6 +66,18 @@ tests\                       Pester 5 under 5.1: TestHelpers.ps1 + *.Tests.ps1
 - Valid Suggestions are appended in one locked write to `<TrueHire data folder>\review-list.json` (v2-owned, ADR 0002):
   `{ version: 1, suggestions: [{ id, kind: 'question', status: 'pending', category_id, category_name, probe, guide,
   requisition_id, requisition_title, engine, model, created_at }] }`. Every entry in the file is pending.
+
+## Working the Review list and Authored Questions (core\ReviewActions.ps1, core\AuthoredQuestions.ps1)
+
+- Edit saves a pending Suggestion's Probe and Guide (trimmed, non-empty) in place, adding `edited_at`. Accept appends an
+  Authored Question to `<TrueHire data folder>\authored-questions.json` and removes the Suggestion; reject deletes it.
+  Suggestions are modified in place, never rebuilt, so fields added later (ticket 04's flags) survive both.
+- Each change is one read-modify-write under `$ThState.Lock` through `Write-ThFileAtomic`. Accept writes Authored
+  Questions first, with an id derived from the Suggestion's, so a crash between the two writes can't duplicate it.
+- The Authored Questions file is the contract v1 reads (ADR 0002): see `docs\authored-questions.md`. Editing an
+  Authored Question is not built; deleting never touches a Kit, which holds its own copy of the text.
+- UI: `review.js` adds Edit / Accept / Reject to each Review list item through the `th.reviewItem(li, suggestion)` hook
+  that `generator.js` calls; `authored.js` is the Authored Questions tab, grouped by Category in Catalog order.
 
 ## Runtime model
 
@@ -106,7 +120,8 @@ for the launch; trim it if your app emits a lot).
 | `generate_started` | `category_id, category_name, requisition_id, count, engine, label` | `Start-ThGeneration` |
 | `generate_retry` | `problem` (the first reply was malformed) | `Invoke-ThGeneration` |
 | `generate_done` | `status (ok/error/timeout/cancelled), added, error` | `Invoke-ThGeneration` |
-| `review_changed` | `{}` (the Review list file changed) | `Invoke-ThGeneration` |
+| `review_changed` | `{}` (the Review list file changed) | `Invoke-ThGeneration`, edit / accept / reject |
+| `authored_changed` | `{}` (the Authored Questions file changed) | accept, delete |
 
 ## HTTP API
 
@@ -129,6 +144,11 @@ for the launch; trim it if your app emits a lot).
 | `GET /api/requisitions` | `{ data_folder, folder_exists, requisitions: [{id, req_number, title, status, department, location, openings, target_hire_date}], error }` |
 | `GET /api/review` | `{ data_folder, suggestions: [...review-list.json entries], error }` |
 | `POST /api/generate {category_id, requisition_id?, count, engine?}` | 202 `{ category_id, category_name, requisition_id, count, engine, label }`; 400 bad input / no engine; 409 one is running |
+| `POST /api/review/<sg-id> {probe, guide}` | 200 `{ suggestion }`; 400 empty text; 404 not in the Review list |
+| `POST /api/review/<sg-id>/accept {probe?, guide?}` | 200 `{ question }` (the Authored Question); 400 empty text; 404 |
+| `POST /api/review/<sg-id>/reject` | 200; 404 |
+| `GET /api/authored` | `{ data_folder, questions, groups: [{category_id, category_name, questions}], error }` |
+| `POST /api/authored/<aq-id>/delete` | 200; 404 |
 | `GET /api/generate` | `{ busy }` |
 | `POST /api/generate/cancel` | 200; 409 nothing running |
 | `GET /api/ai[?refresh=1]` | `{ setting, engine (resolved default or null), engines: [{engine, label, kind agent\|provider, available, status, status_label, detail, path, model}], busy }` |

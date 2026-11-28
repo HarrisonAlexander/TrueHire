@@ -52,6 +52,7 @@
         head.append(el('strong', '', s.probe), el('span', 'pill', s.category_name || s.category_id));
         li.append(head, el('p', 'guide', s.guide));
         if (s.requisition_title) li.append(el('p', 'hint', 'For ' + s.requisition_title));
+        if (th.reviewItem) th.reviewItem(li, s);   // edit / accept / reject buttons (review.js)
         return li;
       }));
       empty.hidden = r.suggestions.length > 0;

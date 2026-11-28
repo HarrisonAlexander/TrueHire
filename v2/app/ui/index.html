@@ -26,6 +26,7 @@
       <button class="tab" role="tab" data-tab="catalog" aria-selected="true" type="button">Catalog</button>
       <button class="tab" role="tab" data-tab="requisitions" aria-selected="false" type="button">Requisitions</button>
       <button class="tab" role="tab" data-tab="generate" aria-selected="false" type="button">Generate Questions</button>
+      <button class="tab" role="tab" data-tab="authored" aria-selected="false" type="button">Authored Questions</button>
     </nav>
 
     <section id="view-catalog" class="view scroll" role="tabpanel" aria-label="Catalog">
@@ -55,6 +56,13 @@
       <p id="review-error" class="note fail" hidden></p>
       <ul id="review-list" class="item-list"></ul>
       <p id="review-empty" class="empty" hidden>No pending Suggestions. Generate some above.</p>
+    </section>
+
+    <section id="view-authored" class="view scroll" role="tabpanel" aria-label="Authored Questions" hidden>
+      <p class="hint">Questions you accepted from the Review list. TrueHire offers them alongside the Catalog when you build a Kit. Deleting one here never changes a Kit that already uses it.</p>
+      <p id="authored-error" class="note fail" hidden></p>
+      <div id="authored-groups"></div>
+      <p id="authored-empty" class="empty" hidden>No Authored Questions yet. Accept Suggestions in Generate Questions.</p>
     </section>
   </div>
 </div>
@@ -89,6 +97,8 @@
 <script src="ai.js"></script>
 <script src="truehire.js"></script>
 <script src="generator.js"></script>
+<script src="review.js"></script>
+<script src="authored.js"></script>
 <script src="settings.js"></script>
 </body>
 </html>
