@@ -21,7 +21,7 @@ Tests only: a program started with the app URL instead of the default browser.
 .PARAMETER AiBaseUrl
 Tests only: sends every AI provider call (Anthropic, OpenAI, OpenRouter) to this base URL (a local fake) instead.
 .PARAMETER TestActionsDir
-Tests only: a folder of extra actions\*.ps1 to load (the framework's demo actions live in testsixturesctions).
+Tests only: a folder of extra actions\*.ps1 to load (the framework's demo actions live in tests\fixtures\actions).
 #>
 param(
     [ValidateSet('App', 'Browser', 'None')] [string]$Window = 'App',
@@ -64,7 +64,7 @@ $global:ThState = [hashtable]::Synchronized(@{
                      Busy = $false; Cancel = $false; Handle = $null })                   # the conversation (core\Chat.ps1)
     Generator  = [hashtable]::Synchronized(@{ Busy = $false; Cancel = $false; TimedOut = $false; Handle = $null
                      Deadline = $null })                                                 # question generator (core\Generator.ps1)
-    AiStatus   =[hashtable]::Synchronized(@{})                                          # cached agent checks (core\Ai.ps1)
+    AiStatus   = [hashtable]::Synchronized(@{})                                          # cached agent checks (core\Ai.ps1)
     AiBaseUrl  = $AiBaseUrl
     LastBeat   = [DateTime]::UtcNow
     Stop       = $false
