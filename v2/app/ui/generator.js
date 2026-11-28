@@ -51,6 +51,13 @@
         const head = el('div', 'item-head');
         head.append(el('strong', '', s.probe), el('span', 'pill', s.category_name || s.category_id));
         li.append(head, el('p', 'guide', s.guide));
+        // Flags (ticket 04, core\Flags.ps1) warn and never block.
+        (s.flags || []).forEach(f => {
+          const label = f.kind === 'risky' ? 'Risky topic' : 'Near-duplicate';
+          const p = el('p', 'flag ' + (f.kind === 'risky' ? 'risky' : 'duplicate'));
+          p.append(el('span', 'pill', label), document.createTextNode(' ' + (f.reason || '')));
+          li.append(p);
+        });
         if (s.requisition_title) li.append(el('p', 'hint', 'For ' + s.requisition_title));
         return li;
       }));
