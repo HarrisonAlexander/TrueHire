@@ -96,7 +96,9 @@ function Clear-ThScratch {
 }
 
 function Write-ThFileAtomic([string]$Path, [string]$Text) {
-    <# Temp file then swap, so a crash mid-write never leaves a half-written file. UTF-8, no BOM. #>
+    <# Temp file then swap, so a crash mid-write never leaves a half-written file. UTF-8, no BOM.
+       Refuses v1's own files (core\TrueHireData.ps1, ADR 0002): every v2 file write goes through here. #>
+    Assert-ThNotV1File $Path
     [IO.File]::WriteAllText("$Path.tmp", $Text, [Text.UTF8Encoding]::new($false))
     if ([IO.File]::Exists($Path)) { [IO.File]::Replace("$Path.tmp", $Path, [NullString]::Value) } else { [IO.File]::Move("$Path.tmp", $Path) }
 }

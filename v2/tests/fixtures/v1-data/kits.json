@@ -1,0 +1,19 @@
+[
+    {
+        "id": "kit-0f0e0d0c",
+        "jobReqId": "req-a1b2c3d4",
+        "name": "Senior Data Analyst kit",
+        "status": "Active",
+        "createdDate": "2026-09-02T11:00:00",
+        "categories": [
+            {
+                "id": "Problem_Solving",
+                "name": "Problem Solving",
+                "weight": 2,
+                "questions": [
+                    { "probe": "Tell me about a difficult problem you solved at work.", "guide": "Did the candidate find the real cause?" }
+                ]
+            }
+        ]
+    }
+]

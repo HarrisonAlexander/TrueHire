@@ -10,7 +10,7 @@ BeforeAll {
     $sw = [Diagnostics.Stopwatch]::StartNew(); while (-not (Test-Path $fakeReady) -and $sw.Elapsed.TotalSeconds -lt 20) { Start-Sleep -Milliseconds 100 }
     Remove-Item $fakeReady -ErrorAction SilentlyContinue
 
-    $script:srv = Start-ThTTestServer -Arguments @('-AiBaseUrl', "http://127.0.0.1:$fakePort")
+    $script:srv = Start-ThTTestServer -WithTestActions -Arguments @('-AiBaseUrl', "http://127.0.0.1:$fakePort")
     [void](Invoke-ThTApi $srv '/api/settings' -Method POST -Body @{ ai = @{ claude_path = "$fx\fake-claude.ps1"; codex_path = "$fx\fake-codex.ps1" } })
 
     function Invoke-ThTChat($Server, [string]$Text, [string]$Engine = '') {

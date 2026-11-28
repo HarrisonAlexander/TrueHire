@@ -9,7 +9,6 @@ HTML/CSS/JS with no build step. Derived from Knucklehead (`M:\VAULT-X\Projects\k
 ```
 TrueHire.cmd                launcher: unblocks app\ on first run from a zip, starts the server hidden
                              (conhost --headless, -ExecutionPolicy RemoteSigned). Extra args pass through.
-New-TrueHire.ps1            scaffold a new app from this template (rename + icon); not copied into the new app
 build\Build-TrueHire.ps1    portable folder (+ -Zip) in dist\
 build\New-AppIcon.ps1        draws app\ui\icon.ico (letters + colour, 16-256 px)
 app\
@@ -27,14 +26,27 @@ app\
     Ai.ps1                   AI engines: detection/sign-in status, API keys, Invoke-ThAiTurn (CLI agents + SSE providers)
     Chat.ps1                 the chat conversation: Start-/Stop-ThChatTurn, Clear-ThChat
   routes\*.ps1               HTTP API, one file per area
-  actions\*.ps1              one file per action the UI can run (demo)
+    TrueHireData.ps1         TrueHire (v1) data, read-only: Catalog, Requisitions, data folder setting, v1-file write guard
+  actions\*.ps1              one file per action the UI can run (none yet; the framework's demo actions live in
+                             tests\fixtures\actions, loaded only with Start-TrueHire.ps1 -TestActionsDir)
   window\Show-ThWindow.ps1   the window host (WinForms + WebView2); lib\ = WebView2 SDK assemblies + loaders
-  ui\                        index.html, app.css (tokens), theme.js, app.js (th core), tabs.js, jobs.js, ai.js, chat.js,
-                             system.js, settings.js, icon.ico
+  ui\                        index.html, app.css (tokens), theme.js, app.js (th core), tabs.js, ai.js, truehire.js,
+                             settings.js, icon.ico
 data\                        runtime (git-ignored): settings.json, secrets.json, truehire.log, truehire.lock,
                              webview-<port>\ (WebView2 profile, deleted on exit), t\ (scratch, emptied at launch; t\tmp = %TEMP%)
 tests\                       Pester 5 under 5.1: TestHelpers.ps1 + *.Tests.ps1
 ```
+
+## TrueHire data (core\TrueHireData.ps1)
+
+- The `truehire.data_folder` setting is the TrueHire (v1) data folder; empty means `%APPDATA%\TrueHire`. It is read on
+  every request, so a change applies without a restart. Portable and exe data folders are not auto-detected.
+- `Read-ThJsonFile` opens files read-only with `FileShare.ReadWrite` and never writes them back.
+- `Assert-ThNotV1File`, called by `Write-ThFileAtomic`, refuses `jobs.json`, `kits.json` and `candidates.json`: v1 is
+  their only writer (ADR 0002). v2's own files (Review list, Authored Questions) must go through `Write-ThFileAtomic`.
+- The Catalog is read from `..\data\categories.json` (the repo's shipped Catalog), so v2 runs from inside the repo.
+- There is no chat screen. The framework's `/api/chat` routes stay only because the AI tests drive them. Don't add a
+  chat about Candidates (ADR 0001).
 
 ## Runtime model
 
@@ -92,7 +104,8 @@ for the launch; trim it if your app emits a lot).
 | `POST /api/jobs {action, arguments}` | 202 job; 400 unknown action / bad argument |
 | `GET /api/jobs` | `{ jobs: [...] }` |
 | `POST /api/jobs/<id>/approve` \| `deny` \| `cancel` | 200; 409 wrong state; 404 unknown |
-| `GET /api/system` | machine facts (demo) |
+| `GET /api/catalog` | `{ categories: [{id, name, description}] }`; 500 when the Catalog can't be read |
+| `GET /api/requisitions` | `{ data_folder, folder_exists, requisitions: [{id, req_number, title, status, department, location, openings, target_hire_date}], error }` |
 | `GET /api/ai[?refresh=1]` | `{ setting, engine (resolved default or null), engines: [{engine, label, kind agent\|provider, available, status, status_label, detail, path, model}], busy }` |
 | `GET /api/ai/keys` | `{ providers: [{provider, label, has_key, masked}] }` |
 | `POST /api/ai/keys/<anthropic\|openai\|openrouter> {key}` / `.../delete` | 200 keys view; 400 empty key |

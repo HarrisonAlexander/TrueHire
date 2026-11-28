@@ -20,6 +20,8 @@ Tests only: a program started with the window host's arguments instead of Window
 Tests only: a program started with the app URL instead of the default browser.
 .PARAMETER AiBaseUrl
 Tests only: sends every AI provider call (Anthropic, OpenAI, OpenRouter) to this base URL (a local fake) instead.
+.PARAMETER TestActionsDir
+Tests only: a folder of extra actions\*.ps1 to load (the framework's demo actions live in testsixturesctions).
 #>
 param(
     [ValidateSet('App', 'Browser', 'None')] [string]$Window = 'App',
@@ -29,7 +31,8 @@ param(
     [string]$WebView2Version,
     [string]$WindowHostPath,
     [string]$BrowserPath,
-    [string]$AiBaseUrl
+    [string]$AiBaseUrl,
+    [string]$TestActionsDir
 )
 # Windows PowerShell 5.1 started from PowerShell 7 inherits PS7's module folders and then can't load its own cmdlets.
 if ($PSVersionTable.PSEdition -ne 'Core') { $env:PSModulePath = (@($env:PSModulePath -split ';') | Where-Object { $_ -and $_ -notmatch '\\PowerShell\\(7[^\\]*\\)?Modules\\?$' }) -join ';' }
@@ -38,6 +41,8 @@ $appRoot = $PSScriptRoot
 $rootDir = Split-Path $appRoot -Parent
 if (-not $DataDir) { $DataDir = Join-Path $rootDir 'data' }
 $DataDir = (New-Item -ItemType Directory -Force $DataDir).FullName
+# Read by the module loader in every runspace (an environment variable is process-wide; $ThState is not there yet).
+if ($TestActionsDir) { $env:TRUEHIRE_V2_TEST_ACTIONS = (Resolve-Path -LiteralPath $TestActionsDir).Path }
 
 # Shared state: a synchronized hashtable visible in every runspace. Data only - never scriptblocks (they are bound to
 # the runspace that created them; registries are rebuilt per runspace by the module loader instead).

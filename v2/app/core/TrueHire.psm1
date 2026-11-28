@@ -7,8 +7,11 @@
 $script:ThAppRoot = Split-Path $PSScriptRoot -Parent
 
 foreach ($f in Get-ChildItem (Join-Path $PSScriptRoot '*.ps1') | Sort-Object Name) { . $f.FullName }
-foreach ($dir in 'routes', 'actions') {
-    foreach ($f in Get-ChildItem (Join-Path $script:ThAppRoot "$dir\*.ps1") -ErrorAction SilentlyContinue | Sort-Object Name) { . $f.FullName }
+$extDirs = @((Join-Path $script:ThAppRoot 'routes'), (Join-Path $script:ThAppRoot 'actions'))
+# Tests only (Start-TrueHire.ps1 -TestActionsDir): the framework's demo actions, kept out of the shipped app.
+if ($env:TRUEHIRE_V2_TEST_ACTIONS) { $extDirs += $env:TRUEHIRE_V2_TEST_ACTIONS }
+foreach ($dir in $extDirs) {
+    foreach ($f in Get-ChildItem (Join-Path $dir '*.ps1') -ErrorAction SilentlyContinue | Sort-Object Name) { . $f.FullName }
 }
 
 Export-ModuleMember -Function *

@@ -6,7 +6,8 @@
   const dlg = document.getElementById('settings');
   const body = document.getElementById('settings-body');
   const secretList = document.getElementById('secret-list');
-  const words = { ai: 'AI', ui: 'UI', api: 'API' };
+  const words = { ai: 'AI', ui: 'UI', api: 'API', truehire: 'TrueHire' };
+  const hidden = ['jobs'];   // framework sections v2 has no screen for
   const pretty = s => s.split('_').map((w, i) => words[w] || (i ? w : w.charAt(0).toUpperCase() + w.slice(1))).join(' ');
 
   function applyUi(values) {
@@ -46,7 +47,7 @@
     const r = await th.get('/api/settings');
     applyUi(r.values);
     body.replaceChildren();
-    Object.keys(r.schema).forEach(section => {
+    Object.keys(r.schema).filter(s => !hidden.includes(s)).forEach(section => {
       const fs = el('fieldset');
       fs.append(el('legend', '', pretty(section)));
       Object.keys(r.schema[section]).forEach(name => fs.append(field(section, name, r.values[section][name], r.schema[section][name])));

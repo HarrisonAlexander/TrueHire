@@ -43,36 +43,13 @@ code, pre { font-family: Consolas, "Cascadia Mono", monospace; }
 .btn:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 .layout { flex: 1; display: flex; min-height: 0; }
-.side { width: 270px; flex: none; overflow-y: auto; padding: var(--pad); background: var(--panel); }
-#actions { border-right: 1px solid var(--line); }
-#system { border-left: 1px solid var(--line); }
-#jobs { flex: 1; min-width: 0; overflow-y: auto; padding: var(--pad); display: flex; flex-direction: column; gap: var(--gap); }
 .empty { color: var(--muted); margin: auto; text-align: center; }
 .hint { color: var(--muted); font-size: 12.5px; }
 
-.action { display: flex; flex-direction: column; gap: 6px; padding: 10px 0; border-bottom: 1px solid var(--line); }
-.action-label { font-weight: 600; }
-.action .btn { align-self: flex-start; }
 .field { display: flex; flex-direction: column; gap: 3px; font-size: 13px; color: var(--muted); }
 .field.check { flex-direction: row-reverse; justify-content: flex-end; align-items: center; gap: 8px; color: var(--text); }
 input, select, .field textarea { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; font: inherit; font-size: 13px; }
 input.bad { border-color: var(--fail); }
-
-.card { flex: none; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); overflow: hidden; }
-.card header { display: flex; gap: 10px; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--line); }
-.card .cmd { display: block; padding: 6px 12px 0; font-size: 12.5px; color: var(--muted); white-space: pre-wrap; word-break: break-all; }
-.card .actions { display: flex; gap: 8px; padding: 8px 12px 0; }
-.card .actions:empty { display: none; }
-.card pre { margin: 8px 0 0; padding: 8px 12px; max-height: 280px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12.5px; border-top: 1px solid var(--line); }
-.card pre:empty { display: none; }
-.card .note { padding: 6px 12px 0; font-size: 13px; }
-.note.fail { color: var(--fail); }
-.status { margin-left: auto; font-size: 12px; color: var(--muted); }
-.status.ok { color: var(--ok); } .status.fail { color: var(--fail); } .status.wait { color: var(--wait); }
-
-.facts { display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; margin: 0; font-size: 13px; }
-.facts dt { color: var(--muted); }
-.facts dd { margin: 0; overflow-wrap: anywhere; }
 
 dialog { width: min(560px, 92vw); max-height: 86vh; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--text); padding: 16px 20px; }
 dialog::backdrop { background: rgb(0 0 0 / .5); }
@@ -96,29 +73,9 @@ legend { color: var(--muted); font-size: 12px; padding: 0 4px; }
 .tab { background: none; border: 0; border-bottom: 2px solid transparent; color: var(--muted); font: inherit; font-weight: 600; padding: 6px 12px 8px; cursor: pointer; }
 .tab[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); }
 .tab:focus-visible { outline: 2px solid var(--accent); }
-.badge { display: inline-block; min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--accent); color: var(--on-accent); font-size: 11px; text-align: center; }
-.badge[hidden] { display: none; }
 .view { flex: 1; min-height: 0; }
-.view[hidden], #jobs[hidden] { display: none; }
-#view-chat { display: flex; flex-direction: column; }
-
-/* chat */
-#chat-log { flex: 1; overflow-y: auto; padding: var(--pad); display: flex; flex-direction: column; gap: var(--gap); }
-.msg { max-width: min(760px, 85%); padding: 10px 14px; border-radius: 12px; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.45; flex: none; }
-.msg.user { align-self: flex-end; background: color-mix(in srgb, var(--accent) 22%, var(--panel)); }
-.msg.assistant { align-self: flex-start; background: var(--panel); border: 1px solid var(--line); }
-.msg.assistant.error .body { color: var(--fail); }
-.msg .who { display: block; font-size: 11.5px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
-.msg .meta { font-size: 11.5px; color: var(--muted); margin-top: 6px; white-space: normal; }
-.msg.pending .body::after { content: '...'; color: var(--muted); animation: blink 1s infinite; }
-@keyframes blink { 50% { opacity: .2; } }
-@media (prefers-reduced-motion: reduce) { .msg.pending .body::after { animation: none; } }
-#composer { border-top: 1px solid var(--line); padding: 10px var(--pad); background: var(--panel); display: flex; flex-direction: column; gap: 8px; }
-#chat-input { width: 100%; resize: vertical; min-height: 44px; max-height: 40vh; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font: inherit; }
-#chat-input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.composer-bar { display: flex; gap: 8px; align-items: center; }
-.composer-bar #chat-status { margin-right: auto; }
-#chat-stop[hidden] { display: none; }
+.view[hidden] { display: none; }
+.view.scroll { overflow-y: auto; padding: var(--pad); }
 
 /* settings: AI engines */
 .engine-list { list-style: none; padding: 0; margin: 8px 0; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
@@ -130,5 +87,11 @@ legend { color: var(--muted); font-size: 12px; padding: 0 4px; }
 .key-row input { min-width: 0; }
 .hint.ok { color: var(--ok); } .hint.fail { color: var(--fail); }
 
-@media (max-width: 900px) { #system { display: none; } }
-@media (max-width: 640px) { #actions { width: 200px; } }
+/* TrueHire data lists */
+.note { font-size: 13px; } .note.fail { color: var(--fail); } .note[hidden] { display: none; }
+.item-list { list-style: none; padding: 0; margin: var(--gap) 0 0; display: flex; flex-direction: column; gap: var(--gap); max-width: 900px; }
+.item { border: 1px solid var(--line); border-radius: 10px; background: var(--panel); padding: 10px 14px; }
+.item p { margin: 4px 0 0; }
+.item-head { display: flex; gap: 10px; align-items: center; }
+.item-head .pill { margin-left: auto; }
+.empty[hidden] { display: none; }

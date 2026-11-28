@@ -15,14 +15,27 @@ function Start-ThTTestServer {
         [string[]]$Arguments = @(),
         [string]$DataDir = (Join-Path $env:TEMP "th-test-$([guid]::NewGuid().ToString('N').Substring(0,8))"),
         [string]$AppRoot = (Join-Path $ThRepoRoot 'app'),
-        [ValidateSet('App', 'Browser', 'None')][string]$Window = 'None'
+        [ValidateSet('App', 'Browser', 'None')][string]$Window = 'None',
+        [string]$TrueHireDataDir,     # pre-sets the truehire.data_folder setting (a v1 data folder)
+        [string]$AppDataDir,          # %APPDATA% for the server; default: a folder under -DataDir, never the real one
+        [switch]$WithTestActions      # also loads tests\fixtures\actions (the framework's demo actions)
     )
     $ready = Join-Path $DataDir 'ready.json'
     New-Item -ItemType Directory -Force $DataDir | Out-Null
     Remove-Item -LiteralPath $ready -ErrorAction SilentlyContinue
+    if ($TrueHireDataDir) {
+        $settings = ConvertTo-Json -Depth 5 -InputObject @{ truehire = @{ data_folder = $TrueHireDataDir } }
+        [IO.File]::WriteAllText((Join-Path $DataDir 'settings.json'), $settings, [Text.UTF8Encoding]::new($false))
+    }
+    if (-not $AppDataDir) { $AppDataDir = Join-Path $DataDir 'appdata' }
+    New-Item -ItemType Directory -Force $AppDataDir | Out-Null
     $argList = @('-NoProfile', '-ExecutionPolicy', 'RemoteSigned', '-File', "`"$AppRoot\Start-TrueHire.ps1`"",
         '-Window', $Window, '-HeartbeatSec', $HeartbeatSec, '-DataDir', "`"$DataDir`"", '-ReadyFile', "`"$ready`"") + $Arguments
-    $proc = Start-Process $ThPowerShell -PassThru -WindowStyle Hidden -ArgumentList $argList
+    if ($WithTestActions) { $argList += @('-TestActionsDir', "`"$(Join-Path $PSScriptRoot 'fixtures\actions')`"") }
+    # The child inherits this process's environment: point %APPDATA% away from the real roaming profile for it.
+    $realAppData = $env:APPDATA
+    try { $env:APPDATA = $AppDataDir; $proc = Start-Process $ThPowerShell -PassThru -WindowStyle Hidden -ArgumentList $argList }
+    finally { $env:APPDATA = $realAppData }
     $sw = [Diagnostics.Stopwatch]::StartNew()
     while (-not (Test-Path $ready)) {
         if ($proc.HasExited) { throw "Server exited early with code $($proc.ExitCode)" }
@@ -32,7 +45,23 @@ function Start-ThTTestServer {
     Start-Sleep -Milliseconds 100   # let the writer finish
     $cfg = Get-Content $ready -Raw | ConvertFrom-Json
     [pscustomobject]@{ Base = "http://127.0.0.1:$($cfg.port)"; Token = $cfg.token; Port = [int]$cfg.port; Url = $cfg.url
-        Process = $proc; DataDir = $DataDir }
+        Process = $proc; DataDir = $DataDir; AppDataDir = $AppDataDir }
+}
+
+function New-ThTV1DataFolder {
+    <# A temporary TrueHire (v1) data folder seeded with the sample v1 files in tests\fixtures\v1-data
+       (jobs.json, kits.json, candidates.json). -Empty makes the folder with no files in it. Returns its path. #>
+    param([string]$Path = (Join-Path $env:TEMP "th-v1-$([guid]::NewGuid().ToString('N').Substring(0,8))"), [switch]$Empty)
+    New-Item -ItemType Directory -Force $Path | Out-Null
+    if (-not $Empty) { Copy-Item (Join-Path $PSScriptRoot 'fixtures\v1-data\*.json') $Path }
+    $Path
+}
+
+function Get-ThTFileHashes([string]$Folder) {
+    <# name -> SHA256 of every file in $Folder (not recursive), for byte-for-byte comparisons. #>
+    $h = @{}
+    foreach ($f in Get-ChildItem -LiteralPath $Folder -File -Force) { $h[$f.Name] = (Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256).Hash }
+    $h
 }
 
 function Stop-ThTTestServer($Server, [switch]$KeepData) {

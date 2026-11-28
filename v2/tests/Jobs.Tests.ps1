@@ -1,6 +1,6 @@
 BeforeAll {
     . (Join-Path $PSScriptRoot 'TestHelpers.ps1')
-    $script:srv = Start-ThTTestServer
+    $script:srv = Start-ThTTestServer -WithTestActions
 }
 AfterAll { Stop-ThTTestServer $script:srv }
 

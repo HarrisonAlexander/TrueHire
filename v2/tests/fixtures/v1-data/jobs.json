@@ -1,0 +1,36 @@
+[
+    {
+        "id": "req-a1b2c3d4",
+        "reqNumber": "#R412",
+        "title": "Senior Data Analyst",
+        "position": "Data Analyst III",
+        "hiringManager": "Pat Example",
+        "status": "Open",
+        "department": "Finance",
+        "location": "Remote",
+        "description": "Owns the monthly reporting pipeline.",
+        "createdDate": "2026-09-01T09:00:00",
+        "modifiedDate": "2026-09-03T10:15:00",
+        "targetHireDate": "2026-12-01",
+        "openings": 2,
+        "candidateCount": 1,
+        "interviewKitId": "kit-0f0e0d0c"
+    },
+    {
+        "id": "req-e5f6a7b8",
+        "reqNumber": "#R518",
+        "title": "Field Technician",
+        "position": "Technician I",
+        "hiringManager": "Pat Example",
+        "status": "Draft",
+        "department": "Operations",
+        "location": "West Palm Beach",
+        "description": "",
+        "createdDate": "2026-10-11T08:30:00",
+        "modifiedDate": "2026-10-11T08:30:00",
+        "targetHireDate": "2027-01-15",
+        "openings": 1,
+        "candidateCount": 0,
+        "interviewKitId": ""
+    }
+]

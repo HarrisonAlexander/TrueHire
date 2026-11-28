@@ -1,0 +1,12 @@
+[
+    {
+        "id": "cand-11223344",
+        "jobReqId": "req-a1b2c3d4",
+        "firstName": "Sam",
+        "lastName": "Sample",
+        "stage": "Interview",
+        "anchorScheme": "v4",
+        "raterEntries": [],
+        "ratings": {}
+    }
+]
