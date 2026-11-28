@@ -79,6 +79,30 @@ Describe 'Accepting a Suggestion' {
         $q.guide | Should -Be 'Edited guide'
     }
 
+    It 'applies an edit sent with accept when a crash left its Authored Question already written' {
+        $folder = New-ThTV1DataFolder
+        try {
+            $s = New-ThTSuggestion 'sg-0000c0de'
+            Set-ThTReviewFile $folder @($s)
+            # The state after a crash between the two writes: the Authored Question exists, the Suggestion is still pending.
+            $q = [ordered]@{ id = 'aq-0000c0de'; category_id = 'Problem_Solving'; category_name = 'Problem Solving'
+                probe = $s.probe; guide = $s.guide; accepted_at = '2026-11-28T14:05:00.0000000Z'; suggestion = $s }
+            $doc = [ordered]@{ format = 'truehire.authored-questions'; version = 1; questions = @($q) }
+            [IO.File]::WriteAllText((Join-Path $folder 'authored-questions.json'), (ConvertTo-Json -InputObject $doc -Depth 10), [Text.UTF8Encoding]::new($false))
+            $srv2 = Start-ThTTestServer -TrueHireDataDir $folder
+            try {
+                $r = Invoke-ThTApi $srv2 '/api/review/sg-0000c0de/accept' -Method POST -Body @{ probe = 'Recovered probe'; guide = 'Recovered guide' }
+                $r.Status | Should -Be 200
+                $r.Json.question.probe | Should -Be 'Recovered probe'
+                $all = @((Get-ThTAuthored $srv2).questions)
+                $all.Count | Should -Be 1
+                $all[0].probe | Should -Be 'Recovered probe'
+                $all[0].guide | Should -Be 'Recovered guide'
+                @(Get-ThTReview $srv2).Count | Should -Be 0
+            } finally { Stop-ThTTestServer $srv2 }
+        } finally { Remove-Item $folder -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+
     It 'says 404 for a Suggestion that is gone' {
         (Invoke-ThTApi $srv '/api/review/sg-00000001/accept' -Method POST).Status | Should -Be 404
         @((Get-ThTAuthored $srv).questions | Where-Object { $_.suggestion.id -eq 'sg-00000001' }).Count | Should -Be 1

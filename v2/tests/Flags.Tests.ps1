@@ -118,6 +118,35 @@ Describe 'Risky-topic flag' {
         $hit.reason | Should -Match ([regex]::Escape($topic))
     }
 
+    It 'flags the plainly illegal question "<probe>" as <topic>' -ForEach @(
+        @{ topic = 'age'; probe = 'How old are you?' }
+        @{ topic = 'family or marital status'; probe = 'Do you have children?' }
+        @{ topic = 'family or marital status'; probe = 'Are you planning a family?' }
+        @{ topic = 'family or marital status'; probe = 'What is your marital status?' }
+        @{ topic = 'pregnancy'; probe = 'Are you pregnant, or planning to be?' }
+        @{ topic = 'health or disability'; probe = 'Any health conditions?' }
+        @{ topic = 'health or disability'; probe = 'Do you have a disability we should know about?' }
+        @{ topic = 'religion'; probe = 'What is your religion?' }
+        @{ topic = 'nationality or national origin'; probe = 'Where were you born?' }
+        @{ topic = 'nationality or national origin'; probe = 'What is your national origin?' }
+        @{ topic = 'race'; probe = 'What race are you?' }
+    ) {
+        @(Get-ThTFlags $probe $v1 | Where-Object kind -eq 'risky' | ForEach-Object { $_.topic }) | Should -Contain $topic
+    }
+
+    It 'does not flag an everyday use of a risky word: "<probe>"' -ForEach @(
+        @{ probe = 'Tell me about a time you improved the health of the codebase.' }
+        @{ probe = 'Describe a race against the deadline you won. What did you cut?' }
+        @{ probe = 'Tell me about a time you had to keep older systems running during a migration.' }
+        @{ probe = 'Describe a time you launched a family of products at once.' }
+        @{ probe = 'Use an example to illustrate how you handle conflicting priorities.' }
+        @{ probe = 'Tell me about a time you supported a project for all ages of customers in the next generation of the app.' }
+        @{ probe = 'Describe a time you had to process a visa application for a new hire, or fix a temple-shaped bug.' }
+        @{ probe = 'Tell me about a time you explained an accent colour choice to a male and female audience of designers.' }
+    ) {
+        @(Get-ThTFlags $probe $v1 | Where-Object kind -eq 'risky').Count | Should -Be 0
+    }
+
     It 'gives a clean Question no flags at all' {
         foreach ($p in 'Tell me about a time you had to finish a project after the plan changed halfway. What did you do first?',
             'Describe a time you partnered with another team to hit a deadline both of you owned.',

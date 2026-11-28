@@ -22,17 +22,19 @@ what when where which who whom why how not no yes than too very just also any so
 tell describe give share walk talk example examples time times situation please something someone anything
 '@)) { $script:ThStopWords[$w] = $true }
 
-# Topic -> case-insensitive regex. Order is the order flags are reported in. Matching is on whole words; a few words
-# with an everyday meaning (race against the clock, family of products) still hit - a flag only warns.
+# Topic -> case-insensitive regex, matched on whole words and phrases. Order is the order flags are reported in.
+# Words with a common everyday meaning (health, race, family, older, generation, visa, accent, male, temple, ill) only
+# hit inside a phrase that asks about the person ("your health", "what race", "your family", "start a family"), so
+# "the health of the codebase", "a race against the deadline" or "a family of products" stay clean.
 $script:ThRiskyTopics = [ordered]@{
-    'age'                            = '\b(how old|your age|ages?|aged|years? old|older|younger|elderly|born in|birth ?(date|day|year)|date of birth|retire(ment|d)?|generation|millennials?|boomers?)\b'
-    'family or marital status'       = '\b(married|marriage|marital|spouses?|husbands?|wife|wives|divorced?|widow(ed|er)?|single parent|families|family|kids|children|child|childcare|daycare|babysit\w*|boyfriend|girlfriend|fianc\w*|in-laws?)\b'
+    'age'                            = '\b(how old|your age|what age|years? old|date of birth|birth ?(date|day|year)|when were you born|year (were )?you (were )?born|(plan|planning|going|intend|expect)(ing)? to retire|retirement (age|plans?)|(younger|older) than you|millennials?|baby boomers?)\b'
+    'family or marital status'       = '\b(married|marriage|marital|spouses?|husbands?|wife|wives|divorced?|widow(ed|er)?|single (parent|mother|father|mum|mom|dad)|(your|my|their|his|her) famil(y|ies)|family (plans?|responsibilit(y|ies)|commitments?|obligations?|situation|status|life)|(start|starting|plan|planning|planned) (a|to start a) family|kids|children|child|childcare|daycare|babysit\w*|boyfriend|girlfriend|fianc\w*|in-laws?)\b'
     'pregnancy'                      = '\b(pregnan\w*|maternity|paternity|parental leave|expecting a baby|have (a baby|children|kids)|start(ing)? a family)\b'
-    'health or disability'           = '\b(health|healthy|disabilit\w*|disabled|handicap\w*|illness(es)?|ill|sick|sickness|medical|medications?|diagnos\w*|chronic|injur(y|ies|ed)|surgery|therapy|therapist|mental (health|illness)|depression|anxiety|wheelchair|impairment)\b'
-    'religion'                       = '\b(religio\w*|church\w*|mosques?|synagogues?|temples?|faith|pray\w*|worship\w*|sabbath|holy days?|spiritual\w*|beliefs? system)\b'
-    'nationality or national origin' = '\b(nationality|national origin|citizen\w*|immigra\w*|where are you (originally )?from|originally from|native (country|language|tongue)|country of (origin|birth)|accent|visa|green card|first language|mother tongue)\b'
-    'race'                           = '\b(race|races|racial\w*|ethnic\w*|skin colou?r|colou?r of (your|their) skin)\b'
-    'sex or gender'                  = '\b(gender\w*|as a (woman|man)|being a (woman|man)|female|male|sex)\b'
+    'health or disability'           = '\b((your|any|a|the candidate''s) health( (conditions?|issues?|problems?|history))?|health (conditions?|issues?|problems?|history)|mental (health|illness)|disabilit(y|ies)|disabled|handicap\w*|illness(es)?|sick (leave|days?|notes?)|sickness|medical (conditions?|history|leave|issues?|problems?)|medications?|diagnosed with|chronic (illness|pain|conditions?)|injur(y|ies|ed)|surgery|therapy|therapist|depression|anxiety (disorder|attacks?)|wheelchair|impairment)\b'
+    'religion'                       = '\b(religio\w*|church(es)?|mosques?|synagogues?|place of worship|worship\w*|sabbath|holy days?|religious holidays?|(your|what) (faith|beliefs)|spiritual\w*|pray(s|ed|er|ers|ing)?)\b'
+    'nationality or national origin' = '\b(nationality|national origin|citizenship|are you a citizen|immigra\w*|where (are|were) you (originally )?from|where were you born|originally from|native (country|language|tongue)|country of (origin|birth)|(your|foreign) accent|green card|work visa|visa status|first language|mother tongue)\b'
+    'race'                           = '\b((your|what|which) race|race are you|racial\w*|ethnic\w*|skin colou?r|colou?r of (your|their) skin)\b'
+    'sex or gender'                  = '\b(gender\w*|as a (woman|man)|being a (woman|man)|(your|what) sex|male or female|female or male)\b'
     'sexual orientation'             = '\b(sexual orientation|sexuality|gay|lesbian|bisexual|transgender|lgbt\w*)\b'
 }
 

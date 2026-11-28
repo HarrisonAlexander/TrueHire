@@ -15,6 +15,11 @@ function Find-ThSuggestionIndex($All, [string]$Id) {
     -1
 }
 
+function Remove-ThItemAt($All, [int]$Index) {
+    <# A copy of the array without the item at $Index. #>
+    , @(for ($j = 0; $j -lt $All.Count; $j++) { if ($j -ne $Index) { $All[$j] } })
+}
+
 function Set-ThSuggestionText {
     <# Saves a pending Suggestion's new Probe and Guide. Returns the Suggestion, or $null when there is no such id. #>
     param([string]$Id, $Probe, $Guide)
@@ -60,9 +65,14 @@ function Approve-ThSuggestion {
                 accepted_at = [DateTime]::UtcNow.ToString('o'); suggestion = $s
             }
             Write-ThAuthoredQuestions ($authored + @($q))
+        } elseif ($HasProbe -or $HasGuide) {
+            # Crash recovery: the Authored Question was written but the Suggestion was never removed. Apply this edit.
+            if ($HasProbe) { $q.probe = $p }
+            if ($HasGuide) { $q.guide = $g }
+            $q | Add-Member -NotePropertyName suggestion -NotePropertyValue $s -Force
+            Write-ThAuthoredQuestions $authored
         }
-        $rest = @(for ($j = 0; $j -lt $all.Count; $j++) { if ($j -ne $i) { $all[$j] } })
-        Write-ThReviewList $rest
+        Write-ThReviewList (Remove-ThItemAt $all $i)
     } finally { [Threading.Monitor]::Exit($ThState.Lock) }
     Add-ThEvent 'review_changed' @{}
     Add-ThEvent 'authored_changed' @{}
@@ -76,7 +86,7 @@ function Remove-ThSuggestion([string]$Id) {
         $all = Read-ThReviewList
         $i = Find-ThSuggestionIndex $all $Id
         if ($i -lt 0) { return $false }
-        Write-ThReviewList @(for ($j = 0; $j -lt $all.Count; $j++) { if ($j -ne $i) { $all[$j] } })
+        Write-ThReviewList (Remove-ThItemAt $all $i)
     } finally { [Threading.Monitor]::Exit($ThState.Lock) }
     Add-ThEvent 'review_changed' @{}
     $true
