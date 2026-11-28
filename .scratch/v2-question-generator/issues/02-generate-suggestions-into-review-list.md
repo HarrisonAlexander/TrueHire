@@ -15,7 +15,7 @@ The provider defaults to the Anthropic API on first run, and the manager can ent
 - [x] Guides follow the Catalog pattern of evidence-seeking questions ("Did the candidate…? Was there…?")
 - [x] Each returned item must have a non-empty Probe and Guide; valid items are saved as pending Suggestions tagged with their Category
 - [x] Malformed output triggers exactly one automatic retry; if the retry also fails, the manager sees a plain-English error and no partial Suggestions are saved
-- [x] A generation turn is stopped after 120 seconds on every provider, and the manager sees a timeout error
+- [x] A generation (retry included) is stopped after one fixed 120-second deadline on every provider, and the manager sees a timeout error
 - [x] The manager can cancel a generation in progress
 - [x] The Anthropic API is the first-run provider, and its key can be entered and saved through the framework's encrypted secret store
 - [x] The Review list shows pending Suggestions with their Category, Probe and Guide, and they survive a restart
