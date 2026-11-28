@@ -18,3 +18,6 @@ Thumbs.db
 
 # Python bytecode
 __pycache__/
+
+# Old-brand explainer video source - never commit (see rebrand notes)
+assets/readme/source/vox-explainer/
