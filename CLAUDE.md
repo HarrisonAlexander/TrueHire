@@ -167,13 +167,17 @@ names. Don't bypass it, and never add a v1 write to a v2-owned file.
 
 `Load-TrueHireData` reads `authored-questions.json` with `Read-AuthoredQuestions`
 (lib/Data.ps1) into `$data.AuthoredQuestions`. It is read-only: a missing,
-unreadable, wrong-format or newer-version file is logged once and ignored, and a
-Question missing a required field is skipped. `Get-CatalogWithAuthored` returns a
-**new** catalog object (`Merge-AuthoredQuestions`) with each Authored Question
-appended to its Category, marked `authored = $true` with `authoredId`. A Question
-whose `category_id` isn't in the Catalog is skipped. The shipped
-`data/categories.json` is never changed. The Question Library and Build from
-Catalog use the merged catalog; a Kit that adds an Authored Question keeps its own
+unreadable, wrong-format or newer-version file is logged (a missing one once per
+session) and ignored, and a Question missing a required field is skipped.
+`Get-CatalogWithAuthored` returns a **new** catalog object
+(`Merge-AuthoredQuestions`) with each Authored Question appended to its Category,
+marked `authored = $true` with `authoredId`. A Question whose `category_id` isn't
+in the Catalog is skipped. The shipped `data/categories.json` is never changed.
+The Question Library and Build from Catalog / Pick from Catalog use the merged
+catalog, and each calls `Update-AuthoredQuestions` when it opens to re-read the
+file, so Questions accepted in v2 while v1 runs appear without a restart. The
+"authored" colour, label and tooltip come from `Get-AuthoredStyle` /
+`New-AuthoredBrush` (lib/Helpers.ps1). A Kit that adds an Authored Question keeps its own
 copy of the text, so deleting it in v2 never changes a Kit. The file format is in
 `v2\docs\authored-questions.md`.
 

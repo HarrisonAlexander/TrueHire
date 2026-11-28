@@ -254,13 +254,13 @@ function _Library-BuildQuestionCard {
     # "AUTHORED" pill in place of the Q<n> catalog number.
     $isAuthored = Test-IsAuthoredQuestion $Question
     $pill = New-Object System.Windows.Controls.Border
-    $pill.Background    = if ($isAuthored) { _Library-MakeBrush '#1B7F4B' } else { _Library-MakeBrush '#0B2C45' }
+    $pill.Background    = if ($isAuthored) { New-AuthoredBrush } else { _Library-MakeBrush '#0B2C45' }
     $pill.CornerRadius  = New-Object System.Windows.CornerRadius 4
     $pill.Padding       = '7,2'
     $pill.VerticalAlignment = 'Center'
-    if ($isAuthored) { $pill.ToolTip = 'Your own question, accepted in the TrueHire AI companion' }
+    if ($isAuthored) { $pill.ToolTip = (Get-AuthoredStyle).ToolTip }
     $pillText = New-Object System.Windows.Controls.TextBlock
-    $pillText.Text       = if ($isAuthored) { 'AUTHORED' } else { "Q$($Question.index)" }
+    $pillText.Text       = if ($isAuthored) { (Get-AuthoredStyle).Label } else { "Q$($Question.index)" }
     $pillText.Foreground = [System.Windows.Media.Brushes]::White
     $pillText.FontSize   = 11
     $pillText.FontWeight = 'Bold'
@@ -451,6 +451,9 @@ function Show-QuestionLibraryView {
     [void]$Container.Children.Add($root)
 
     $data = $Script:ShellData
+    # Re-read v2's Authored Questions on open so Questions accepted there since
+    # startup appear without restarting v1 (search keystrokes reuse this read).
+    Update-AuthoredQuestions $data
     if (-not $data -or -not $data.Catalog -or -not $data.Catalog.categories) {
         # Honest empty-state. The catalog SHOULD always load (it ships with
         # the app), but if data\categories.json was deleted/corrupted, say

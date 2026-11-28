@@ -673,13 +673,22 @@ try {
     $aqSnapShell  = $Script:ShellData
     $aqSnapSearch = $Script:LibrarySearchText
     $aqSnapSel    = $Script:LibrarySelectedCategoryId
+    $aqSnapPath   = $Script:AuthoredQuestionsPath
     try {
+        # Started before v2 accepted anything: no Authored Questions in memory. Opening
+        # the Library re-reads the file, so v2's accepts show up without a restart.
+        $Script:AuthoredQuestionsPath = $aqSample
         $Script:ShellData = @{ Jobs=@(); Kits=@(); Candidates=@(); Settings=$aqSnapShell.Settings
-                               Catalog=$aqSnapShell.Catalog; AuthoredQuestions=$aqRead }
+                               Catalog=$aqSnapShell.Catalog; AuthoredQuestions=@() }
         $libHost = New-Object System.Windows.Controls.Grid
         $Script:LibrarySelectedCategoryId = 'Problem_Solving'
         $Script:LibrarySearchText = 'did not hold'
         Show-QuestionLibraryView -Container $libHost
+        if (@($Script:ShellData.AuthoredQuestions).Count -eq 2) {
+            Write-Host '  OK   opening the Question Library re-reads the Authored Questions file (no restart needed)'
+        } else {
+            Write-Host ("  FAIL Question Library did not re-read Authored Questions: count={0}" -f @($Script:ShellData.AuthoredQuestions).Count) -ForegroundColor Red
+        }
         $libRoot = $libHost.Children[0]
         $texts = New-Object System.Collections.ArrayList
         $walk = {
@@ -701,6 +710,7 @@ try {
         $Script:ShellData = $aqSnapShell
         $Script:LibrarySearchText = $aqSnapSearch
         $Script:LibrarySelectedCategoryId = $aqSnapSel
+        $Script:AuthoredQuestionsPath = $aqSnapPath
     }
 
     # --- Build from Catalog: ticking an Authored Question gives the Kit its own copy

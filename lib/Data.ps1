@@ -258,8 +258,13 @@ function _MigrateKit {
     Idempotent: a question that already has a non-null probe field AND an
     id field is left alone. The new shape per question:
         id           # opaque, stable, e.g. "kq-9f3a2b71"
-        source       # "catalog" | "custom"
-        catalogIndex # int or $null
+        source       # "catalog" | "custom" | "authored"
+        catalogIndex # int, or $null for custom and authored questions
+        authoredId   # "authored" only: the aq- id of the Authored Question
+                     # (v2's authored-questions.json) it was copied from.
+                     # Provenance only - the kit keeps its own text and is
+                     # never re-synced if the Authored Question changes or is
+                     # deleted.
         probe        # kit-local probe text
         guide        # kit-local scoring guide
 
@@ -668,7 +673,7 @@ function Read-AuthoredQuestions {
     param([string]$Path = $Script:AuthoredQuestionsPath)
 
     if (-not $Path -or -not (Test-Path -LiteralPath $Path)) {
-        _WarnAuthored ("Authored Questions file not found, ignored: {0}" -f $Path)
+        _WarnAuthored ("Authored Questions file not found, ignored: {0}" -f $Path) -OnceKey ("missing|{0}" -f $Path)
         return
     }
     $text = $null
@@ -785,11 +790,21 @@ function Get-CatalogWithAuthored {
     #>
     param($Data)
     if (-not $Data) { return $null }
-    $aqs = $null
-    if ($Data -is [hashtable]) { if ($Data.ContainsKey('AuthoredQuestions')) { $aqs = $Data.AuthoredQuestions } }
-    else { $aqs = $Data.AuthoredQuestions }
+    $aqs = $Data.AuthoredQuestions
     if (-not $aqs -or @($aqs).Count -eq 0) { return $Data.Catalog }
     return (Merge-AuthoredQuestions -Catalog $Data.Catalog -Authored $aqs)
+}
+
+function Update-AuthoredQuestions {
+    <#
+    Re-reads the Authored Questions file into $Data.AuthoredQuestions (the
+    $Script:ShellData hashtable). Called when the Question Library or the
+    Build/Pick from Catalog dialogs open, so Questions accepted in v2 while v1
+    is running show up without a restart. Read-only, like Read-AuthoredQuestions.
+    #>
+    param($Data)
+    if (-not $Data) { return }
+    $Data.AuthoredQuestions = @(Read-AuthoredQuestions -Path $Script:AuthoredQuestionsPath)
 }
 
 function Test-IsAuthoredQuestion {

@@ -23,6 +23,24 @@ $Script:StagePalette = @{
     'Rejected'   = @{ Bg = '#FBE6E6'; Fg = '#B23A3A' }
 }
 
+function Get-AuthoredStyle {
+    <#
+    The one look for Authored Questions (the manager's own, from v2) wherever v1
+    shows them: Question Library pill, Build from Catalog row, Pick from Catalog
+    header. A function, not a $Script: map, because $Script: state does not
+    cross files (CLAUDE.md gotcha 4).
+    #>
+    @{
+        Color   = '#1B7F4B'
+        Label   = 'AUTHORED'
+        ToolTip = 'Your own question, accepted in the TrueHire AI companion'
+    }
+}
+
+function New-AuthoredBrush {
+    New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString((Get-AuthoredStyle).Color))
+}
+
 function New-StatusPill {
     <#
     Returns a Border + TextBlock styled by the status string. Falls back to the

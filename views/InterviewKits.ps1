@@ -943,7 +943,9 @@ function Show-PickCatalogProbeDialog {
     #>
     param([string]$CategoryId)
     $data = $Script:ShellData
-    # Shipped Catalog + the manager's Authored Questions (read-only, from v2).
+    # Shipped Catalog + the manager's Authored Questions (read-only, from v2),
+    # re-read now so Questions accepted in v2 since startup are offered too.
+    Update-AuthoredQuestions $data
     $pickCatalog = Get-CatalogWithAuthored $data
     $catEntry = $pickCatalog.categories | Where-Object id -eq $CategoryId | Select-Object -First 1
     if (-not $catEntry) {
@@ -977,8 +979,12 @@ function Show-PickCatalogProbeDialog {
         $head = New-Object System.Windows.Controls.TextBlock
         $head.Text = if ($qqAuthored) { 'Authored question (your own)' } else { "Probe $($qq.index)" }
         $head.FontWeight = 'SemiBold'; $head.FontSize = 12
-        $headHex = if ($qqAuthored) { '#1B7F4B' } else { '#1565C0' }
-        $head.Foreground = (New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString($headHex)))
+        if ($qqAuthored) {
+            $head.Foreground = New-AuthoredBrush
+            $head.ToolTip = (Get-AuthoredStyle).ToolTip
+        } else {
+            $head.Foreground = (New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString('#1565C0')))
+        }
         [void]$st.Children.Add($head)
 
         $probe = New-Object System.Windows.Controls.TextBlock
@@ -1061,7 +1067,9 @@ function Show-KitBuilder {
         $apply.IsEnabled = ($totalQ -gt 0)
     }.GetNewClosure()
 
-    # Shipped Catalog + the manager's Authored Questions (read-only, from v2).
+    # Shipped Catalog + the manager's Authored Questions (read-only, from v2),
+    # re-read now so Questions accepted in v2 since startup are offered too.
+    Update-AuthoredQuestions $data
     $builderCatalog = Get-CatalogWithAuthored $data
     foreach ($cat in @($builderCatalog.categories | Sort-Object { [string]$_.name })) {
         $catId = $cat.id
@@ -1135,12 +1143,13 @@ function Show-KitBuilder {
             $qtxt = New-Object System.Windows.Controls.TextBlock
             if (Test-IsAuthoredQuestion $qq) {
                 # Label the manager's own question; no catalog number.
-                $tagRun = New-Object System.Windows.Documents.Run 'AUTHORED  '
+                $aStyle = Get-AuthoredStyle
+                $tagRun = New-Object System.Windows.Documents.Run ($aStyle.Label + '  ')
                 $tagRun.FontWeight = 'Bold'; $tagRun.FontSize = 10.5
-                $tagRun.Foreground = (New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString('#1B7F4B')))
+                $tagRun.Foreground = New-AuthoredBrush
                 [void]$qtxt.Inlines.Add($tagRun)
                 [void]$qtxt.Inlines.Add((New-Object System.Windows.Documents.Run ([string]$qq.probe)))
-                $qtxt.ToolTip = 'Your own question, accepted in the TrueHire AI companion'
+                $qtxt.ToolTip = $aStyle.ToolTip
             } else {
                 $qtxt.Text = ("{0}. {1}" -f [int]$qq.index, [string]$qq.probe)
             }
@@ -1240,24 +1249,15 @@ function Apply-KitBuilderSelection {
             # The kit always stores its own copy of the text. An Authored
             # Question is recorded as source='authored' with its aq- id (no
             # catalogIndex - that would point at a shipped probe).
-            if (Test-IsAuthoredQuestion $cq) {
-                $newQ = [pscustomobject]@{
-                    id           = 'kq-' + [guid]::NewGuid().ToString('N').Substring(0,8)
-                    source       = 'authored'
-                    catalogIndex = $null
-                    authoredId   = [string]$cq.authoredId
-                    probe        = [string]$cq.probe
-                    guide        = [string]$cq.guide
-                }
-            } else {
-                $newQ = [pscustomobject]@{
-                    id           = 'kq-' + [guid]::NewGuid().ToString('N').Substring(0,8)
-                    source       = 'catalog'
-                    catalogIndex = [int]$cq.index
-                    probe        = [string]$cq.probe
-                    guide        = [string]$cq.guide
-                }
+            $isAuth = Test-IsAuthoredQuestion $cq
+            $newQ = [pscustomobject]@{
+                id           = 'kq-' + [guid]::NewGuid().ToString('N').Substring(0,8)
+                source       = if ($isAuth) { 'authored' } else { 'catalog' }
+                catalogIndex = if ($isAuth) { $null } else { [int]$cq.index }
+                probe        = [string]$cq.probe
+                guide        = [string]$cq.guide
             }
+            if ($isAuth) { _SetProp $newQ 'authoredId' ([string]$cq.authoredId) }
             _AppendToKitCategory $kit $cid $newQ
             $added++
         }
