@@ -130,6 +130,65 @@ sort) and the Excel export. It was removed from the Dashboard and Analytics
 `Compute-Metrics` still returns `OverallMatchPct`/`RankedCandidates` because the
 Excel report and `smoke.ps1` consume them — leave them in place.
 
+## v2 (AI companion)
+
+`v2\` is a separate, optional app that holds only the AI screens (generate
+Suggestions, review them, accept them as Authored Questions). v1 stays the full
+product. v2 is a Windows PowerShell 5.1 local server with an HTML UI in a WebView2
+window; it has its own developer notes in `v2\CLAUDE.md` and
+`v2\docs\architecture.md`. Terms (Suggestion, Review list, Authored Question) are
+defined in `GLOSSARY.md`.
+
+### Rules
+
+- **AI never judges Candidates** ([ADR 0001](docs/adr/0001-ai-never-judges-candidates.md)).
+  No ranking, scoring, comparing or recommending people. Every AI output is a
+  Suggestion that a person accepts, edits or rejects in the Review list.
+- **v2 is a companion, not a port** ([ADR 0002](docs/adr/0002-v2-is-an-ai-companion-not-a-port.md)).
+  Don't move v1 features into v2.
+- **One writer per file** (ADR 0002). v1 loads its files at startup and saves them
+  whole, so a second writer's changes would be lost. Each file has exactly one
+  writer:
+
+| File | Lives in | Written by | Read by |
+|---|---|---|---|
+| `jobs.json`, `kits.json`, `candidates.json` | TrueHire data folder | v1 only | v1, v2 |
+| `review-list.json` (pending Suggestions) | TrueHire data folder | v2 only | v2 |
+| `authored-questions.json` (accepted Questions) | TrueHire data folder | v2 only | v1, v2 |
+| v2 settings, DPAPI secrets, log, instance lock | `v2\data\` | v2 only | v2 |
+
+The TrueHire data folder is v1's (`%APPDATA%\TrueHire` by default; see README
+"Where your data lives"). v2 finds it through its *Data folder* setting; empty
+means `%APPDATA%\TrueHire`. v2 does not detect portable or exe data folders.
+Every v2 write goes through `Write-ThFileAtomic`, which refuses v1's three file
+names. Don't bypass it, and never add a v1 write to a v2-owned file.
+
+### How v1 merges Authored Questions
+
+`Load-TrueHireData` reads `authored-questions.json` with `Read-AuthoredQuestions`
+(lib/Data.ps1) into `$data.AuthoredQuestions`. It is read-only: a missing,
+unreadable, wrong-format or newer-version file is logged once and ignored, and a
+Question missing a required field is skipped. `Get-CatalogWithAuthored` returns a
+**new** catalog object (`Merge-AuthoredQuestions`) with each Authored Question
+appended to its Category, marked `authored = $true` with `authoredId`. A Question
+whose `category_id` isn't in the Catalog is skipped. The shipped
+`data/categories.json` is never changed. The Question Library and Build from
+Catalog use the merged catalog; a Kit that adds an Authored Question keeps its own
+copy of the text, so deleting it in v2 never changes a Kit. The file format is in
+`v2\docs\authored-questions.md`.
+
+### Tests
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\v2\tests\Run-Tests.ps1
+```
+
+Needs Pester 5. Passes under Windows PowerShell 5.1 and PowerShell 7. The suite
+starts the real v2 server hidden against temp folders (v2 data, `%APPDATA%`, and a
+TrueHire data folder seeded from `v2\tests\fixtures\v1-data`) and drives it over
+HTTP. No window opens and no real AI call is made. Run it after any v2 change, and
+run `test\smoke.ps1` too after touching the Authored Questions code in lib/Data.ps1.
+
 ## PowerShell + WPF gotchas (with reproductions)
 
 These patterns look reasonable but bite under PowerShell 5.1 + WPF.
@@ -198,6 +257,11 @@ on submit/delete) and safe to remove once the workflow is trusted.
 
 ## Recent changes
 
+- **v2 AI companion:** added `v2\`, an optional app that generates Suggestions
+  for a Category, lists them in a Review list for accept/edit/reject, and writes
+  accepted ones to `authored-questions.json`. v1 reads that file and shows the
+  Questions in the Question Library and Build from Catalog. See the v2 section
+  above for the one-writer rule and ADRs 0001 and 0002.
 - **Authored Questions (read-only):** v1 reads v2's
   `<data folder>\authored-questions.json` (`Read-AuthoredQuestions` in
   lib/Data.ps1, loaded into `$Data.AuthoredQuestions`) and never writes it

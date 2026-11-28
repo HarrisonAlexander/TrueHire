@@ -157,6 +157,10 @@ Install-Module ImportExcel -Scope CurrentUser
 
 Records are plain JSON. **Backup / Export All** writes a `.truehire.zip` bundle that you can import on another machine. Re-importing the same bundle merges by job, so it never creates duplicates.
 
+### Optional: the v2 AI companion
+
+[`v2/`](v2/README.md) is a separate, optional app for writing new interview questions with AI. It suggests questions for a category, you accept, edit or reject each one, and the ones you accept show up in TrueHire's Question Library and Build from Catalog. It never ranks, scores or judges candidates. TrueHire works the same without it. See [`v2/README.md`](v2/README.md) to run it.
+
 ## Architecture
 
 The app is about 10,000 lines of PowerShell in four layers, all dot-sourced into one script scope. It uses no MVVM framework, no data-binding library and no charting library. The charts are hand-drawn with `ArcSegment` and `PathGeometry`.
