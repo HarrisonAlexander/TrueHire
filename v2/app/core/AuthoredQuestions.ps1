@@ -15,18 +15,12 @@ function Get-ThAuthoredQuestionsPath { Join-Path (Get-ThTrueHireDataFolder) 'aut
 
 function Read-ThAuthoredQuestions {
     <# The Authored Questions, oldest first. Empty when the file is missing. Throws when it is unreadable. #>
-    $doc = Read-ThJsonFile (Get-ThAuthoredQuestionsPath)
-    if (-not $doc) { return , @() }
-    , @(@($doc.questions) | Where-Object { $_ })
+    Read-ThJsonList (Get-ThAuthoredQuestionsPath) 'questions'
 }
 
 function Write-ThAuthoredQuestions($Questions) {
     <# Replaces the whole file. Callers hold $ThState.Lock around their read-modify-write. #>
-    $path = Get-ThAuthoredQuestionsPath
-    $dir = Split-Path $path -Parent
-    if (-not [IO.Directory]::Exists($dir)) { [void][IO.Directory]::CreateDirectory($dir) }
-    $doc = [ordered]@{ format = $script:ThAuthoredFormat; version = 1; questions = @($Questions) }
-    Write-ThFileAtomic $path (ConvertTo-Json -InputObject $doc -Depth 12)
+    Write-ThJsonDocument (Get-ThAuthoredQuestionsPath) ([ordered]@{ format = $script:ThAuthoredFormat; version = 1; questions = @($Questions) }) 12
 }
 
 function Remove-ThAuthoredQuestion([string]$Id) {

@@ -83,6 +83,9 @@ Describe 'Template demo removed' {
         (Invoke-ThTApi $srv '/api/system').Status | Should -Be 404
         @((Invoke-ThTApi $srv '/api/actions').Json.actions).Count | Should -Be 0
         foreach ($f in 'jobs.js', 'system.js', 'chat.js') { (Invoke-ThTApi $srv "/$f").Status | Should -Be 404 }
+        # No chat (ADR 0001, ticket 01): the framework's chat routes are not shipped.
+        (Invoke-ThTApi $srv '/api/chat').Status | Should -Be 404
+        foreach ($r in '/api/chat', '/api/chat/stop', '/api/chat/clear') { (Invoke-ThTApi $srv $r -Method POST -Body @{ text = 'hi' }).Status | Should -Be 404 -Because $r }
         $html = (Invoke-ThTApi $srv '/index.html').Body
         $html | Should -Match 'id="view-catalog"'
         $html | Should -Match 'id="view-requisitions"'

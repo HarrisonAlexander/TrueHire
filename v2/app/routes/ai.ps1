@@ -1,4 +1,5 @@
-# AI engines (core\Ai.ps1), their keys, and the chat (core\Chat.ps1).
+# AI engines (core\Ai.ps1) and their keys. There is no chat (ADR 0001): the framework's chat lives only in
+# tests\fixtures\actions\chat.ps1, which the AI tests load to drive Invoke-ThAiTurn end to end.
 # The ai.* settings are declared here (core\ loads before Settings.ps1 would let core\Ai.ps1 declare them); the Settings
 # dialog shows them automatically. Model '' for an agent = the CLI's own default.
 
@@ -17,7 +18,7 @@ function Get-ThAiView([switch]$Refresh) {
     $rows = Get-ThAiStatus -Refresh:$Refresh
     $setting = [string](Get-ThSetting ai engine)
     $resolved = Resolve-ThAiEngine ''
-    @{ setting = $setting; engine = $resolved; engines = $rows; busy = [bool]$ThState.Chat.Busy }
+    @{ setting = $setting; engine = $resolved; engines = $rows }
 }
 
 function Get-ThAiKeysView {
@@ -55,29 +56,4 @@ Register-ThRoute POST '^/api/ai/keys/(anthropic|openai|openrouter)$' {
     if (-not ($body.key -is [string]) -or -not $body.key.Trim()) { return Send-ThJson $Http 400 @{ error = 'key must be a non-empty string' } }
     Set-ThSecret (Get-ThAiKeyName $Http.Match[1]) $body.key.Trim()
     Send-ThJson $Http 200 (Get-ThAiKeysView)
-}
-
-Register-ThRoute GET '^/api/chat$' {
-    param($Http)
-    Send-ThJson $Http 200 @{ busy = [bool]$ThState.Chat.Busy; messages = @($ThState.Chat.Messages) }
-}
-
-# 202: the reply streams as chat_text events and ends with chat_done.
-Register-ThRoute POST '^/api/chat$' {
-    param($Http)
-    $body = Read-ThJsonBody $Http
-    try { $r = Start-ThChatTurn -Text ([string]$body.text) -Engine ([string]$body.engine) }
-    catch [ArgumentException] { return Send-ThJson $Http 400 @{ error = $_.Exception.Message } }
-    catch [InvalidOperationException] { return Send-ThJson $Http 409 @{ error = $_.Exception.Message } }
-    Send-ThJson $Http 202 $r
-}
-
-Register-ThRoute POST '^/api/chat/stop$' {
-    param($Http)
-    if (Stop-ThChatTurn) { Send-ThJson $Http 200 @{ stopping = $true } } else { Send-ThJson $Http 409 @{ error = 'no reply is running' } }
-}
-
-Register-ThRoute POST '^/api/chat/clear$' {
-    param($Http)
-    if (Clear-ThChat) { Send-ThJson $Http 200 @{ cleared = $true } } else { Send-ThJson $Http 409 @{ error = 'wait for the reply to finish (or Stop it)' } }
 }

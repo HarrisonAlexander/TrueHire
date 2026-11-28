@@ -1,4 +1,4 @@
-// AI engines: status list and API keys in the Settings dialog, and the engine list the chat picker uses.
+// AI engines: status list and API keys in the Settings dialog.
 //   th.ai.load(refresh) -> GET /api/ai ({ setting, engine, engines: [{engine, label, kind, available, status_label, detail, model}] })
 //   th.ai.onChange(fn)  -> called with that object whenever it is reloaded
 'use strict';

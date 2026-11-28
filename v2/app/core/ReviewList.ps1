@@ -15,18 +15,12 @@ function Get-ThReviewListPath { Join-Path (Get-ThTrueHireDataFolder) 'review-lis
 
 function Read-ThReviewList {
     <# The Suggestions in the Review list, oldest first. Empty when the file is missing. Throws when it is unreadable. #>
-    $doc = Read-ThJsonFile (Get-ThReviewListPath)
-    if (-not $doc) { return , @() }
-    , @(@($doc.suggestions) | Where-Object { $_ })
+    Read-ThJsonList (Get-ThReviewListPath) 'suggestions'
 }
 
 function Write-ThReviewList($Suggestions) {
     <# Replaces the whole file. Callers hold $ThState.Lock around their read-modify-write. #>
-    $path = Get-ThReviewListPath
-    $dir = Split-Path $path -Parent
-    if (-not [IO.Directory]::Exists($dir)) { [void][IO.Directory]::CreateDirectory($dir) }
-    $doc = [ordered]@{ version = 1; suggestions = @($Suggestions) }
-    Write-ThFileAtomic $path (ConvertTo-Json -InputObject $doc -Depth 10)
+    Write-ThJsonDocument (Get-ThReviewListPath) ([ordered]@{ version = 1; suggestions = @($Suggestions) }) 10
 }
 
 function New-ThSuggestionId { 'sg-' + [guid]::NewGuid().ToString('N').Substring(0, 8) }

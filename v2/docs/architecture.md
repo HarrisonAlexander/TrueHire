@@ -24,16 +24,15 @@ app\
     Secrets.ps1              Get-/Set-/Remove-ThSecret (DPAPI), Get-ThSecretList (masked)
     Jobs.ps1                 Register-ThAction, jobs: background run, process streaming, approve/deny, cancel
     Ai.ps1                   AI engines: detection/sign-in status, API keys, Invoke-ThAiTurn (CLI agents + SSE providers)
-    Chat.ps1                 the chat conversation: Start-/Stop-ThChatTurn, Clear-ThChat
-  routes\*.ps1               HTTP API, one file per area
     TrueHireData.ps1         TrueHire (v1) data, read-only: Catalog, Requisitions, data folder setting, v1-file write guard
     ReviewList.ps1           the Review list file (review-list.json in the TrueHire data folder): read, append
     ReviewActions.ps1        edit, accept and reject Suggestions
     AuthoredQuestions.ps1    the Authored Questions file (authored-questions.json; format in docs\authored-questions.md)
     Generator.ps1            the question generator: prompt, reply validation + one retry, timeout watchdog, cancel
     Flags.ps1                Suggestion flags: near-duplicate (Catalog + Authored Questions) and risky topic
-  actions\*.ps1              one file per action the UI can run (none yet; the framework's demo actions live in
-                             tests\fixtures\actions, loaded only with Start-TrueHire.ps1 -TestActionsDir)
+  routes\*.ps1               HTTP API, one file per area
+  actions\*.ps1              one file per action the UI can run (none yet; the framework's demo actions and its chat
+                             live in tests\fixtures\actions, loaded only with Start-TrueHire.ps1 -TestActionsDir)
   window\Show-ThWindow.ps1   the window host (WinForms + WebView2); lib\ = WebView2 SDK assemblies + loaders
   ui\                        index.html, app.css (tokens), theme.js, app.js (th core), tabs.js, ai.js, truehire.js,
                              generator.js, review.js (Review list buttons), authored.js, settings.js, icon.ico
@@ -50,8 +49,8 @@ tests\                       Pester 5 under 5.1: TestHelpers.ps1 + *.Tests.ps1
 - `Assert-ThNotV1File`, called by `Write-ThFileAtomic`, refuses `jobs.json`, `kits.json` and `candidates.json`: v1 is
   their only writer (ADR 0002). v2's own files (Review list, Authored Questions) must go through `Write-ThFileAtomic`.
 - The Catalog is read from `..\data\categories.json` (the repo's shipped Catalog), so v2 runs from inside the repo.
-- There is no chat screen. The framework's `/api/chat` routes stay only because the AI tests drive them. Don't add a
-  chat about Candidates (ADR 0001).
+- There is no chat (ADR 0001): no chat screen and no `/api/chat` routes. The framework's chat survives only as a test
+  fixture (`tests\fixtures\actions\chat.ps1`, loaded with `-TestActionsDir`) so the AI tests can drive every engine.
 
 ## Question generator and Review list (core\Generator.ps1, core\ReviewList.ps1)
 
@@ -82,8 +81,8 @@ tests\                       Pester 5 under 5.1: TestHelpers.ps1 + *.Tests.ps1
 - Risky topic (`{ kind: 'risky', topic, hit, reason }`): one flag per protected topic whose word list the Probe hits:
   age, family or marital status, pregnancy, health or disability, religion, nationality or national origin, race, sex
   or gender, sexual orientation.
-- Authored Questions come from `Read-ThAuthoredQuestions` (core\AuthoredQuestions.ps1, format in`
-  `docs\authored-questions.md`) via `Read-ThAuthoredQuestionsForFlags`; a missing or unreadable file counts as none.
+- Authored Questions come from `Read-ThAuthoredQuestions` (core\AuthoredQuestions.ps1, format in
+  `docs\authored-questions.md`) via `Get-ThAuthoredComparisonQuestions`; a missing or unreadable file counts as none.
 
 ## Working the Review list and Authored Questions (core\ReviewActions.ps1, core\AuthoredQuestions.ps1)
 
@@ -131,10 +130,6 @@ for the launch; trim it if your app emits a lot).
 | `job_output` | `id, line` | `Write-ThJobOutput` |
 | `job_done` | `id, status (ok/failed/error/denied/cancelled), exit_code, message` | `Invoke-ThJob` |
 | `settings_changed` | `values` | `POST /api/settings` |
-| `chat_user` | `text, engine, label` | `Start-ThChatTurn` |
-| `chat_text` | `text` (a delta; append) | `Invoke-ThChatTurn` |
-| `chat_done` | `status (ok/error/cancelled), engine, label, model, usage {input_tokens, output_tokens, cost_usd}, error` | `Invoke-ThChatTurn` |
-| `chat_cleared` | `{}` | `Clear-ThChat` |
 | `generate_started` | `category_id, category_name, requisition_id, count, engine, label` | `Start-ThGeneration` |
 | `generate_retry` | `problem` (the first reply was malformed) | `Invoke-ThGeneration` |
 | `generate_done` | `status (ok/error/timeout/cancelled), added, error` | `Invoke-ThGeneration` |
@@ -169,13 +164,10 @@ for the launch; trim it if your app emits a lot).
 | `POST /api/authored/<aq-id>/delete` | 200; 404 |
 | `GET /api/generate` | `{ busy }` |
 | `POST /api/generate/cancel` | 200; 409 nothing running |
-| `GET /api/ai[?refresh=1]` | `{ setting, engine (resolved default or null), engines: [{engine, label, kind agent\|provider, available, status, status_label, detail, path, model}], busy }` |
+| `GET /api/ai[?refresh=1]` | `{ setting, engine (resolved default or null), engines: [{engine, label, kind agent\|provider, available, status, status_label, detail, path, model}] }` |
 | `GET /api/ai/keys` | `{ providers: [{provider, label, has_key, masked}] }` |
 | `POST /api/ai/keys/<anthropic\|openai\|openrouter> {key}` / `.../delete` | 200 keys view; 400 empty key |
 | `POST /api/ai/keys/<provider>/test {key?}` | `{ ok, status, error }` (saved key when none given) |
-| `GET /api/chat` | `{ busy, messages: [{role, content}] }` |
-| `POST /api/chat {text, engine?}` | 202 `{ engine, label }`; 400 empty / no engine available; 409 a reply is running |
-| `POST /api/chat/stop` \| `clear` | 200; 409 nothing to stop / reply still running |
 | `GET /<file>` | static file from `app\ui` |
 
 ## Recipes
@@ -229,7 +221,7 @@ How each engine runs (all from `core\Ai.ps1`):
 - **Anthropic / OpenAI / OpenRouter**: streamed HTTP (`Invoke-ThSseRequest`), key from the Secret `<provider>_api_key`,
   model from `ai.<provider>_model`. OpenRouter reports the cost; Claude Code reports `total_cost_usd`.
 - Agents keep no conversation: each turn's prompt carries the history ("Conversation so far: ..."), so you can switch
-  engines mid-chat. Detection mirrors Knucklehead: PATH (real `.exe` preferred, npm shims parsed), then the usual install
+  engines between turns. Detection mirrors Knucklehead: PATH (real `.exe` preferred, npm shims parsed), then the usual install
   folders, or `ai.claude_path` / `ai.codex_path`. Sign-in is `claude auth status` / `codex login status`, cached until
   "Re-check engines" or a path change.
 - Tool use (letting the model call your app's functions with approval) is the big step up: Knucklehead's
@@ -290,8 +282,6 @@ The template keeps the generic core. When an app needs more, copy the pattern fr
 - If the server is killed hard, `data\webview-<port>\` stays behind until deleted by hand.
 - Secrets use DPAPI: they don't travel with the folder to another user or PC (by design). Use the Knucklehead vault
   pattern if they must.
-- The chat lives in memory: it survives a page reload (event replay) but not a restart. Persist
-  `$ThState.Chat.Messages` if you need that (Knucklehead's `core\Sessions.ps1` for encrypted sessions).
 - Codex loads your `~\.agents` skills into every prompt (~27k input tokens per message here); with a ChatGPT sign-in
   that costs nothing per token, but it is slower.
 - The event log grows for the life of the launch. Fine for a desktop tool; cap it for chatty apps.

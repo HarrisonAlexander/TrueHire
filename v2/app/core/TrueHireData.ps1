@@ -43,6 +43,22 @@ function Assert-ThNotV1File([string]$Path) {
     }
 }
 
+function Read-ThJsonList([string]$Path, [string]$Property) {
+    <# The non-empty items of a v2 file's list property ($doc.<Property>), or an empty array when the file is missing.
+       Throws when it is unreadable. Shared by the Review list and Authored Questions. #>
+    $doc = Read-ThJsonFile $Path
+    if (-not $doc) { return , @() }
+    , @(@($doc.$Property) | Where-Object { $_ })
+}
+
+function Write-ThJsonDocument([string]$Path, $Document, [int]$Depth = 10) {
+    <# Writes one of v2's own JSON files whole, creating its folder, through Write-ThFileAtomic (which refuses v1's
+       files). Callers hold $ThState.Lock around their read-modify-write. #>
+    $dir = Split-Path $Path -Parent
+    if (-not [IO.Directory]::Exists($dir)) { [void][IO.Directory]::CreateDirectory($dir) }
+    Write-ThFileAtomic $Path (ConvertTo-Json -InputObject $Document -Depth $Depth)
+}
+
 function Get-ThCatalogPath {
     <# The shipped Catalog: v1's data\categories.json, next to the v2 folder. #>
     Join-Path (Split-Path (Split-Path $ThState.AppRoot -Parent) -Parent) 'data\categories.json'
@@ -58,10 +74,17 @@ function Read-ThJsonFile([string]$Path) {
     $text | ConvertFrom-Json
 }
 
-function Get-ThCatalogCategories {
-    <# The Catalog's Categories as { id, name, description }, in Catalog order. #>
+function Read-ThCatalog {
+    <# The parsed Catalog (data\categories.json). Throws when it is missing or unreadable. Read it once per request
+       and pass it to the Get-ThCatalog* / Get-ThComparisonQuestions helpers through -Catalog. #>
     $cat = Read-ThJsonFile (Get-ThCatalogPath)
     if (-not $cat) { throw "The Catalog was not found at $(Get-ThCatalogPath)" }
+    $cat
+}
+
+function Get-ThCatalogCategories($Catalog) {
+    <# The Catalog's Categories as { id, name, description }, in Catalog order. -Catalog defaults to Read-ThCatalog. #>
+    $cat = if ($Catalog) { $Catalog } else { Read-ThCatalog }
     $out = foreach ($c in @($cat.categories)) {
         $name = if ($c.displayName) { $c.displayName } else { $c.name }
         [ordered]@{ id = [string]$c.id; name = [string]$name; description = [string]$c.description }
@@ -69,10 +92,10 @@ function Get-ThCatalogCategories {
     , @($out)
 }
 
-function Get-ThCatalogCategory([string]$Id) {
-    <# One Catalog Category with its Questions: { id, name, description, questions[{probe, guide}] }, or $null. #>
-    $cat = Read-ThJsonFile (Get-ThCatalogPath)
-    if (-not $cat) { throw "The Catalog was not found at $(Get-ThCatalogPath)" }
+function Get-ThCatalogCategory([string]$Id, $Catalog) {
+    <# One Catalog Category with its Questions: { id, name, description, questions[{probe, guide}] }, or $null.
+       -Catalog defaults to Read-ThCatalog. #>
+    $cat = if ($Catalog) { $Catalog } else { Read-ThCatalog }
     $c = @($cat.categories) | Where-Object { [string]$_.id -eq $Id } | Select-Object -First 1
     if (-not $c) { return $null }
     $name = if ($c.displayName) { $c.displayName } else { $c.name }

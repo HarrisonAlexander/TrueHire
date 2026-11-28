@@ -1,4 +1,4 @@
-# AI engines, keys, chat and the test-prompt action, against fakes only: fake Claude Code / Codex CLIs
+# AI engines, keys, chat (a test-only fixture: tests\fixtures\actions\chat.ps1) and the test-prompt action, against fakes only: fake Claude Code / Codex CLIs
 # (tests\fixtures\fake-*.ps1, set as ai.claude_path / ai.codex_path) and a fake provider API (-AiBaseUrl).
 BeforeAll {
     . (Join-Path $PSScriptRoot 'TestHelpers.ps1')
@@ -164,7 +164,7 @@ Describe 'No engine available' {
         try {
             [void](Invoke-ThTApi $s '/api/settings' -Method POST -Body @{ ai = @{ engine = 'auto'; claude_path = 'C:\nope\claude.exe'; codex_path = 'C:\nope\codex.exe' } })
             (Invoke-ThTApi $s '/api/ai').Json.engine | Should -BeNullOrEmpty
-            $r = Invoke-ThTApi $s '/api/chat' -Method POST -Body @{ text = 'hello' }
+            $r = Invoke-ThTApi $s '/api/generate' -Method POST -Body @{ category_id = 'Problem_Solving'; count = 1 }
             $r.Status | Should -Be 400
             $r.Json.error | Should -Match 'No AI engine'
         } finally { Stop-ThTTestServer $s }

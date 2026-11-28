@@ -63,8 +63,6 @@ $global:ThState = [hashtable]::Synchronized(@{
     Background = [Collections.ArrayList]::Synchronized([Collections.ArrayList]::new())   # runspaces to reap (core\Server.ps1)
     Work       = [hashtable]::Synchronized(@{})                                          # -Key -> background handle
     Jobs       = [hashtable]::Synchronized(@{})                                          # job id -> record (core\Jobs.ps1)
-    Chat       = [hashtable]::Synchronized(@{ Messages = [Collections.ArrayList]::Synchronized([Collections.ArrayList]::new())
-                     Busy = $false; Cancel = $false; Handle = $null })                   # the conversation (core\Chat.ps1)
     Generator  = [hashtable]::Synchronized(@{ Busy = $false; Cancel = $false; TimedOut = $false; Handle = $null
                      Deadline = $null })                                                 # question generator (core\Generator.ps1)
     AiStatus   = [hashtable]::Synchronized(@{})                                          # cached agent checks (core\Ai.ps1)
@@ -113,7 +111,7 @@ try {
     Invoke-ThServerLoop -Listener $bound.Listener -HeartbeatSec $HeartbeatSec
 } finally {
     foreach ($id in @($ThState.Jobs.Keys)) { try { Stop-ThJob $id } catch {} }
-    try { [void](Stop-ThChatTurn) } catch {}
+    try { [void](Stop-ThGeneration) } catch {}
     if ($ThState.WindowInfo) { Close-ThWindow $ThState.WindowInfo }
     Write-ThLog 'Stopped'
 }

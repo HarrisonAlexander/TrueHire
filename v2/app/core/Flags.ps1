@@ -77,7 +77,7 @@ function Get-ThProbeSimilarity([string]$A, [string]$B) {
     [double](2 * $common) / ($wa.Count + $wb.Count)
 }
 
-function Read-ThAuthoredQuestionsForFlags {
+function Get-ThAuthoredComparisonQuestions {
     <# The Authored Questions as { category_id, category_name, probe }, via Read-ThAuthoredQuestions
        (core\AuthoredQuestions.ps1; format in docs\authored-questions.md). Flags only warn, so a missing or unreadable
        file, or entries without a probe, count as no Authored Questions rather than failing the generation. #>
@@ -89,13 +89,14 @@ function Read-ThAuthoredQuestionsForFlags {
     , @($out)
 }
 
-function Get-ThComparisonQuestions {
+function Get-ThComparisonQuestions($Catalog) {
     <# Every Question a Suggestion is checked against: all Catalog Questions, then all Authored Questions, as
-       { source: 'catalog'|'authored', category_id, category_name, probe }. #>
+       { source: 'catalog'|'authored', category_id, category_name, probe }. -Catalog: an already-read Catalog
+       (Read-ThCatalog), so a request reads it once; read here when not given. #>
     $out = [Collections.Generic.List[object]]::new()
     $names = @{}
-    $cat = $null
-    try { $cat = Read-ThJsonFile (Get-ThCatalogPath) } catch { $cat = $null }
+    $cat = $Catalog
+    if (-not $cat) { try { $cat = Read-ThCatalog } catch { $cat = $null } }
     if ($cat) {
         foreach ($c in @($cat.categories)) {
             $name = if ($c.displayName) { [string]$c.displayName } else { [string]$c.name }
@@ -105,7 +106,7 @@ function Get-ThComparisonQuestions {
             }
         }
     }
-    foreach ($q in (Read-ThAuthoredQuestionsForFlags)) {
+    foreach ($q in (Get-ThAuthoredComparisonQuestions)) {
         $name = if ($names.ContainsKey($q.category_id)) { $names[$q.category_id] } elseif ($q.category_name) { $q.category_name } else { $q.category_id }
         $out.Add([ordered]@{ source = 'authored'; category_id = $q.category_id; category_name = $name; probe = $q.probe })
     }

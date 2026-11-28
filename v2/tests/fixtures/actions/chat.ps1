@@ -1,10 +1,14 @@
-# Chat: one conversation for this launch, kept in memory ($ThState.Chat), answered by any AI engine (core\Ai.ps1).
-# A turn runs in its own runspace and streams over the event log, so a page reload replays the conversation:
-#   chat_user {text, engine, label} -> chat_text {text}* -> chat_done {status ok|error|cancelled, engine, label, model, usage, error}
-#   chat_cleared {}
-# Switching engines mid-conversation works: every engine gets the whole history.
-# To keep conversations across launches, save $ThState.Chat.Messages (e.g. as JSON in data\) - see Knucklehead's
-# core\Sessions.ps1 for sessions on disk, encrypted.
+# Tests only (loaded with Start-TrueHire.ps1 -TestActionsDir): the native-window framework's chat, kept out of the
+# shipped app (ADR 0001: no chat; ticket 01). The AI tests use it to drive every engine through Invoke-ThAiTurn with
+# streaming, history, cancel and errors. Its state lives in $ThState.Chat, created here on first load.
+
+[Threading.Monitor]::Enter($ThState.Lock)
+try {
+    if (-not $ThState.Chat) {
+        $ThState.Chat = [hashtable]::Synchronized(@{ Messages = [Collections.ArrayList]::Synchronized([Collections.ArrayList]::new())
+                Busy = $false; Cancel = $false; Handle = $null })
+    }
+} finally { [Threading.Monitor]::Exit($ThState.Lock) }
 
 function Start-ThChatTurn {
     <# Throws [ArgumentException] (no engine / empty text) or [InvalidOperationException] (a turn is running). #>
@@ -62,4 +66,29 @@ function Clear-ThChat {
     $ThState.Chat.Messages.Clear()
     Add-ThEvent 'chat_cleared' @{}
     $true
+}
+
+Register-ThRoute GET '^/api/chat$' {
+    param($Http)
+    Send-ThJson $Http 200 @{ busy = [bool]$ThState.Chat.Busy; messages = @($ThState.Chat.Messages) }
+}
+
+# 202: the reply streams as chat_text events and ends with chat_done.
+Register-ThRoute POST '^/api/chat$' {
+    param($Http)
+    $body = Read-ThJsonBody $Http
+    try { $r = Start-ThChatTurn -Text ([string]$body.text) -Engine ([string]$body.engine) }
+    catch [ArgumentException] { return Send-ThJson $Http 400 @{ error = $_.Exception.Message } }
+    catch [InvalidOperationException] { return Send-ThJson $Http 409 @{ error = $_.Exception.Message } }
+    Send-ThJson $Http 202 $r
+}
+
+Register-ThRoute POST '^/api/chat/stop$' {
+    param($Http)
+    if (Stop-ThChatTurn) { Send-ThJson $Http 200 @{ stopping = $true } } else { Send-ThJson $Http 409 @{ error = 'no reply is running' } }
+}
+
+Register-ThRoute POST '^/api/chat/clear$' {
+    param($Http)
+    if (Clear-ThChat) { Send-ThJson $Http 200 @{ cleared = $true } } else { Send-ThJson $Http 409 @{ error = 'wait for the reply to finish (or Stop it)' } }
 }

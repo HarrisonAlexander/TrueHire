@@ -90,7 +90,8 @@ function Start-ThGeneration {
     $n = 0
     if (-not [int]::TryParse([string]$Count, [ref]$n) -or $n -lt 1 -or $n -gt 10) { throw [ArgumentException]'count must be a whole number from 1 to 10' }
     if (-not $CategoryId) { throw [ArgumentException]'choose a Category' }
-    $category = Get-ThCatalogCategory $CategoryId
+    $catalog = Read-ThCatalog   # read once: the Category now, the near-duplicate checks later
+    $category = Get-ThCatalogCategory $CategoryId -Catalog $catalog
     if (-not $category) { throw [ArgumentException]"unknown Category '$CategoryId'" }
     $requisition = $null
     if ($RequisitionId) {
@@ -109,13 +110,13 @@ function Start-ThGeneration {
     $info = @{ category_id = $category.id; category_name = $category.name; count = $n; engine = $resolved; label = $label
         requisition_id = $(if ($requisition) { $requisition.id } else { $null }) }
     Add-ThEvent 'generate_started' $info
-    [void](Start-ThBackground -Command 'Invoke-ThGeneration' -Parameters @{ Engine = $resolved; Category = $category; Requisition = $requisition; Count = $n } -Key 'generate')
+    [void](Start-ThBackground -Command 'Invoke-ThGeneration' -Parameters @{ Engine = $resolved; Category = $category; Requisition = $requisition; Count = $n; Catalog = $catalog } -Key 'generate')
     [void](Start-ThBackground -Command 'Watch-ThGeneration' -Key 'generate-watch')
     $info
 }
 
 function Invoke-ThGeneration {
-    param([Parameter(Mandatory)][string]$Engine, [Parameter(Mandatory)]$Category, $Requisition, [Parameter(Mandatory)][int]$Count)
+    param([Parameter(Mandatory)][string]$Engine, [Parameter(Mandatory)]$Category, $Requisition, [Parameter(Mandatory)][int]$Count, $Catalog)
     $gen = $ThState.Generator
     $timeout = Get-ThGenerateTimeoutSec
     $gen.Deadline = [DateTime]::UtcNow.AddSeconds($timeout)   # one deadline for the whole generation, retry included
@@ -147,7 +148,7 @@ function Invoke-ThGeneration {
             throw $failure
         }
         $now = [DateTime]::UtcNow.ToString('o')
-        $comparison = Get-ThComparisonQuestions   # core\Flags.ps1: Catalog + Authored Questions, read once
+        $comparison = Get-ThComparisonQuestions -Catalog $Catalog   # core\Flags.ps1: Catalog + Authored Questions
         $records = @(foreach ($q in $parsed.items) {
             [ordered]@{ id = (New-ThSuggestionId); kind = 'question'; status = 'pending'
                 category_id = $Category.id; category_name = $Category.name; probe = $q.probe; guide = $q.guide
