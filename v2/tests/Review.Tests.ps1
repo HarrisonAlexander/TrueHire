@@ -62,7 +62,10 @@ Describe 'Accepting a Suggestion' {
         $q[0].category_name | Should -Be 'Problem Solving'
         $q[0].probe | Should -Be 'Tell me about a time you were wrong.'
         $q[0].guide | Should -Be 'Did the candidate own it?'
-        ([DateTime]::Parse($q[0].accepted_at).ToUniversalTime() - [DateTime]::UtcNow).Duration().TotalMinutes | Should -BeLessThan 5
+        # PS 7's ConvertFrom-Json already yields a UTC DateTime; PS 5.1 leaves the ISO string.
+        $at = $q[0].accepted_at
+        if ($at -isnot [DateTime]) { $at = [DateTime]::Parse($at, $null, [Globalization.DateTimeStyles]::RoundtripKind) }
+        ($at.ToUniversalTime() - [DateTime]::UtcNow).Duration().TotalMinutes | Should -BeLessThan 5
         # The Suggestion as it was, unknown fields included, rides along for the record.
         $q[0].suggestion.requisition_title | Should -Be 'Senior Data Analyst'
         $q[0].suggestion.flags[0].kind | Should -Be 'near_duplicate'
