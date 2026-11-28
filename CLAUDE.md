@@ -198,6 +198,16 @@ on submit/delete) and safe to remove once the workflow is trusted.
 
 ## Recent changes
 
+- **Authored Questions (read-only):** v1 reads v2's
+  `<data folder>\authored-questions.json` (`Read-AuthoredQuestions` in
+  lib/Data.ps1, loaded into `$Data.AuthoredQuestions`) and never writes it
+  (ADR 0002). `Get-CatalogWithAuthored` returns a merged *copy* of the Catalog
+  for the Question Library and Build/Pick from Catalog; `$Data.Catalog` stays
+  the shipped Catalog, so exports and `data/categories.json` are untouched.
+  A bad file or an unknown `category_id` is skipped with a WARN log line. A kit
+  question added from one is stored as `source='authored'` + `authoredId`, with
+  its own copy of the text and no `catalogIndex`.
+
 - **Category weights:** kit categories now carry a relative `weight` (default 1).
   `Get-CandidateScore` takes an optional `-Data` and computes a weighted mean of
   per-category scores, renormalized across rated categories. Authored in the kit

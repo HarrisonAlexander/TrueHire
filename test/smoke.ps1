@@ -529,5 +529,257 @@ if ($badge1 -is [System.Windows.Controls.Border] -and (& $badgeText $badge1) -ma
     Write-Host ("  FAIL _CandRankBadge ranked='{0}' unrated='{1}'" -f (& $badgeText $badge1), (& $badgeText $badgeU)) -ForegroundColor Red
 }
 
+# ============================================================
+# Authored Questions (lib/Data.ps1 - Read-AuthoredQuestions /
+# Merge-AuthoredQuestions; views - Library + Build from Catalog)
+# v2 writes <data folder>\authored-questions.json; v1 only reads it and shows
+# its Questions alongside the Catalog. Everything here runs in a temp folder.
+# ============================================================
+Write-Host ''
+Write-Host 'Authored Questions:' -ForegroundColor Cyan
+
+$aqDir = Join-Path ([System.IO.Path]::GetTempPath()) ('truehire-aq-' + [guid]::NewGuid().ToString('N').Substring(0,8))
+New-Item -ItemType Directory -Path $aqDir -Force | Out-Null
+$aqUtf8 = New-Object System.Text.UTF8Encoding($false)
+$aqLogHas = {
+    param([string]$Needle)
+    $lp = Get-TrueHireLogPath
+    if (-not (Test-Path -LiteralPath $lp)) { return $false }
+    foreach ($ln in [System.IO.File]::ReadAllLines($lp)) {
+        if ($ln -match '\[WARN' -and $ln.Contains($Needle)) { return $true }
+    }
+    return $false
+}
+$catalogPathForAq = Join-Path $root 'data\categories.json'
+$catalogHashBefore = (Get-FileHash -LiteralPath $catalogPathForAq -Algorithm SHA256).Hash
+$catalogCountsBefore = @{}
+foreach ($cc in @($Script:ShellData.Catalog.categories)) { $catalogCountsBefore[$cc.id] = @($cc.questions).Count }
+
+try {
+    # --- sample file: one good Problem_Solving question, one with an unknown Category
+    $aqSample = Join-Path $aqDir 'sample.json'
+    $aqJson = @'
+{
+  "format": "truehire.authored-questions",
+  "version": 1,
+  "questions": [
+    {
+      "id": "aq-1a2b3c4d",
+      "category_id": "Problem_Solving",
+      "category_name": "Problem Solving",
+      "probe": "Tell me about a time a fix you made did not hold. What did you do next?",
+      "guide": "Did the candidate take ownership and dig for the real cause? Was there blame or a quick patch?",
+      "accepted_at": "2026-11-28T14:05:00.0000000Z",
+      "suggestion": { "id": "sg-1a2b3c4d", "engine": "anthropic", "flags": [] },
+      "future_field": 42
+    },
+    {
+      "id": "aq-0000dead",
+      "category_id": "No_Such_Category",
+      "category_name": "Gone",
+      "probe": "A question for a Category the Catalog no longer has.",
+      "guide": "Should be skipped.",
+      "accepted_at": "2026-11-28T14:06:00.0000000Z"
+    }
+  ]
+}
+'@
+    [System.IO.File]::WriteAllText($aqSample, $aqJson, $aqUtf8)
+    $aqSampleBytes = [System.IO.File]::ReadAllBytes($aqSample)
+
+    $aqRead = @(Read-AuthoredQuestions -Path $aqSample)
+    if ($aqRead.Count -eq 2 -and $aqRead[0].id -eq 'aq-1a2b3c4d' -and $aqRead[0].category_id -eq 'Problem_Solving') {
+        Write-Host '  OK   Read-AuthoredQuestions reads both Questions from a sample file'
+    } else {
+        Write-Host ("  FAIL Read-AuthoredQuestions read {0} questions from the sample" -f $aqRead.Count) -ForegroundColor Red
+    }
+
+    $aqMerged = Merge-AuthoredQuestions -Catalog $Script:ShellData.Catalog -Authored $aqRead
+    $psMerged = $aqMerged.categories | Where-Object id -eq 'Problem_Solving' | Select-Object -First 1
+    $psAuth   = @($psMerged.questions | Where-Object { $_.PSObject.Properties['authored'] -and $_.authored })
+    $psShip   = @($psMerged.questions | Where-Object { -not ($_.PSObject.Properties['authored'] -and $_.authored) })
+    if ($psAuth.Count -eq 1 -and $psAuth[0].probe -like 'Tell me about a time a fix you made*' -and
+        $psAuth[0].authoredId -eq 'aq-1a2b3c4d' -and $psShip.Count -eq $catalogCountsBefore['Problem_Solving']) {
+        Write-Host '  OK   Merge-AuthoredQuestions adds the Authored Question under its Category, marked authored'
+    } else {
+        Write-Host ("  FAIL merge: Problem_Solving authored={0} shipped={1}" -f $psAuth.Count, $psShip.Count) -ForegroundColor Red
+    }
+
+    $mergedAuthTotal = 0
+    foreach ($cc in @($aqMerged.categories)) {
+        $mergedAuthTotal += @($cc.questions | Where-Object { $_.PSObject.Properties['authored'] -and $_.authored }).Count
+    }
+    if ($mergedAuthTotal -eq 1 -and (& $aqLogHas 'No_Such_Category')) {
+        Write-Host '  OK   Authored Question with an unknown Category is skipped with a log warning'
+    } else {
+        Write-Host ("  FAIL unknown Category: merged authored total={0}, warning logged={1}" -f $mergedAuthTotal, (& $aqLogHas 'No_Such_Category')) -ForegroundColor Red
+    }
+
+    $catalogUntouched = $true
+    foreach ($cc in @($Script:ShellData.Catalog.categories)) {
+        if (@($cc.questions).Count -ne $catalogCountsBefore[$cc.id]) { $catalogUntouched = $false }
+        foreach ($q in @($cc.questions)) { if ($q.PSObject.Properties['authored']) { $catalogUntouched = $false } }
+    }
+    if ($catalogUntouched) {
+        Write-Host '  OK   in-memory shipped Catalog is not modified by the merge'
+    } else {
+        Write-Host '  FAIL in-memory shipped Catalog was modified by the merge' -ForegroundColor Red
+    }
+
+    # --- missing / empty / corrupt / wrong format / newer version: ignored + warned
+    $aqBadCases = [ordered]@{
+        'missing'     = $null
+        'empty'       = ''
+        'corrupt'     = '{not json'
+        'wrongformat' = '{"format":"something.else","version":1,"questions":[]}'
+        'newversion'  = '{"format":"truehire.authored-questions","version":2,"questions":[]}'
+    }
+    foreach ($case in $aqBadCases.Keys) {
+        $p = Join-Path $aqDir ("aq-{0}.json" -f $case)
+        if ($null -ne $aqBadCases[$case]) { [System.IO.File]::WriteAllText($p, $aqBadCases[$case], $aqUtf8) }
+        $got = $null; $threw = $null
+        try { $got = @(Read-AuthoredQuestions -Path $p) } catch { $threw = $_.Exception.Message }
+        if (-not $threw -and $got.Count -eq 0 -and (& $aqLogHas $p)) {
+            Write-Host ("  OK   {0} Authored Questions file is ignored with a log warning" -f $case)
+        } else {
+            Write-Host ("  FAIL {0} file: threw='{1}' count={2} warned={3}" -f $case, $threw, @($got).Count, (& $aqLogHas $p)) -ForegroundColor Red
+        }
+    }
+
+    # --- Load-TrueHireData picks the file up from the data folder (and copes with
+    #     a corrupt one): v1 still starts.
+    $aqSnapPath = $Script:AuthoredQuestionsPath
+    try {
+        $Script:AuthoredQuestionsPath = $aqSample
+        $ld = Load-TrueHireData
+        if (@($ld.AuthoredQuestions).Count -eq 2) {
+            Write-Host '  OK   Load-TrueHireData loads Authored Questions from the data folder'
+        } else {
+            Write-Host ("  FAIL Load-TrueHireData AuthoredQuestions count={0}" -f @($ld.AuthoredQuestions).Count) -ForegroundColor Red
+        }
+        $Script:AuthoredQuestionsPath = Join-Path $aqDir 'aq-corrupt.json'
+        $ld2 = $null; $ldErr = $null
+        try { $ld2 = Load-TrueHireData } catch { $ldErr = $_.Exception.Message }
+        if (-not $ldErr -and $ld2 -and $ld2.Catalog -and @($ld2.AuthoredQuestions).Count -eq 0) {
+            Write-Host '  OK   Load-TrueHireData still loads with a corrupt Authored Questions file'
+        } else {
+            Write-Host ("  FAIL Load-TrueHireData with corrupt file: err='{0}'" -f $ldErr) -ForegroundColor Red
+        }
+    } finally {
+        $Script:AuthoredQuestionsPath = $aqSnapPath
+    }
+
+    # --- Question Library lists + searches Authored Questions with a label
+    $aqSnapShell  = $Script:ShellData
+    $aqSnapSearch = $Script:LibrarySearchText
+    $aqSnapSel    = $Script:LibrarySelectedCategoryId
+    try {
+        $Script:ShellData = @{ Jobs=@(); Kits=@(); Candidates=@(); Settings=$aqSnapShell.Settings
+                               Catalog=$aqSnapShell.Catalog; AuthoredQuestions=$aqRead }
+        $libHost = New-Object System.Windows.Controls.Grid
+        $Script:LibrarySelectedCategoryId = 'Problem_Solving'
+        $Script:LibrarySearchText = 'did not hold'
+        Show-QuestionLibraryView -Container $libHost
+        $libRoot = $libHost.Children[0]
+        $texts = New-Object System.Collections.ArrayList
+        $walk = {
+            param($el)
+            if ($el -is [System.Windows.Controls.TextBlock]) { [void]$texts.Add([string]$el.Text) }
+            foreach ($ch in [System.Windows.LogicalTreeHelper]::GetChildren($el)) {
+                if ($ch -is [System.Windows.DependencyObject]) { & $walk $ch }
+            }
+        }
+        & $walk ($libRoot.FindName('LibQList'))
+        $joined = $texts -join "`n"
+        if ($joined -match 'fix you made did not hold' -and $joined -match '(?i)authored' -and
+            $joined -notmatch 'difficult problem you solved') {
+            Write-Host '  OK   Question Library shows the Authored Question under its Category, labeled, and searchable'
+        } else {
+            Write-Host ("  FAIL Question Library texts: {0}" -f ($joined -replace "`n",' | ')) -ForegroundColor Red
+        }
+    } finally {
+        $Script:ShellData = $aqSnapShell
+        $Script:LibrarySearchText = $aqSnapSearch
+        $Script:LibrarySelectedCategoryId = $aqSnapSel
+    }
+
+    # --- Build from Catalog: ticking an Authored Question gives the Kit its own copy
+    $aqKit = New-InterviewKit -JobReqId 'req-aq'
+    $aqKit.categories = @()
+    $aqSnapShell = $Script:ShellData
+    $aqOrigSaveKits = ${function:Save-Kits}
+    $aqOrigShowView = ${function:Show-View}
+    try {
+        $Script:ShellData = @{ Jobs=@(); Kits=@($aqKit); Candidates=@(); Settings=$aqSnapShell.Settings
+                               Catalog=$aqSnapShell.Catalog; AuthoredQuestions=$aqRead }
+        function Save-Kits { param($Data) }          # never touch kits.json from the smoke test
+        function Show-View { param($Name) }
+        $authEntry = $psAuth[0]
+        $shipEntry = $psShip[0]
+        $rs = @{ 'Problem_Solving' = @{ QStates = @(
+            @{ Index = [int]$shipEntry.index; QEntry = $shipEntry; Selected = $true },
+            @{ Index = [int]$authEntry.index; QEntry = $authEntry; Selected = $true }
+        ) } }
+        Apply-KitBuilderSelection $aqKit.id $rs
+        $kc = $aqKit.categories | Where-Object id -eq 'Problem_Solving' | Select-Object -First 1
+        $kAuth = @($kc.questions | Where-Object { $_.source -eq 'authored' })
+        $kShip = @($kc.questions | Where-Object { $_.source -eq 'catalog' })
+        if ($kAuth.Count -eq 1 -and $kShip.Count -eq 1 -and
+            $kAuth[0].probe -eq $authEntry.probe -and $kAuth[0].guide -eq $authEntry.guide -and
+            $kAuth[0].authoredId -eq 'aq-1a2b3c4d' -and $null -eq $kAuth[0].catalogIndex -and
+            $kShip[0].catalogIndex -eq [int]$shipEntry.index) {
+            Write-Host '  OK   Build from Catalog adds Authored + shipped Questions; the Kit stores its own copy'
+        } else {
+            Write-Host ("  FAIL Build from Catalog: authored={0} shipped={1}" -f $kAuth.Count, $kShip.Count) -ForegroundColor Red
+        }
+        # Its own copy: changing the source entry afterwards must not change the Kit.
+        $authEntry.probe = 'changed after adding'
+        if ($kAuth[0].probe -like 'Tell me about a time a fix you made*') {
+            Write-Host '  OK   Kit copy is independent of the Authored Question'
+        } else {
+            Write-Host '  FAIL Kit copy follows the Authored Question' -ForegroundColor Red
+        }
+    } finally {
+        $Script:ShellData = $aqSnapShell
+        Set-Item -Path Function:\Save-Kits -Value $aqOrigSaveKits
+        Set-Item -Path Function:\Show-View -Value $aqOrigShowView
+    }
+
+    # --- Authored Questions stay out of v1's export bundle (v2.0)
+    $aqExData = @{ Jobs=@(); Kits=@(); Candidates=@(); Settings=$null
+                   Catalog=$Script:ShellData.Catalog; AuthoredQuestions=$aqRead }
+    $aqBundle = New-FullExportBundle -Data $aqExData -Mode 'all'
+    $aqBundleJson = $aqBundle.Catalog | ConvertTo-Json -Depth 12
+    if (-not $aqBundle.ContainsKey('AuthoredQuestions') -and $aqBundleJson -notmatch 'fix you made did not hold') {
+        Write-Host '  OK   export bundle carries the shipped Catalog only, no Authored Questions'
+    } else {
+        Write-Host '  FAIL export bundle includes Authored Questions' -ForegroundColor Red
+    }
+
+    # --- v1 never writes the Authored Questions file; the shipped Catalog is unchanged
+    $sampleAfter = [System.IO.File]::ReadAllBytes($aqSample)
+    if ([System.Linq.Enumerable]::SequenceEqual([byte[]]$aqSampleBytes, [byte[]]$sampleAfter)) {
+        Write-Host '  OK   Authored Questions file is byte-identical after read, merge, Library and Build'
+    } else {
+        Write-Host '  FAIL Authored Questions file changed' -ForegroundColor Red
+    }
+    $aqWriters = @(Select-String -Path (Join-Path $root 'lib\*.ps1'), (Join-Path $root 'views\*.ps1') `
+                   -Pattern 'AuthoredQuestionsPath' | Where-Object { $_.Line -match 'Write-JsonFile|Set-Content|Out-File|WriteAll|Copy-Item|Move-Item' })
+    if ($aqWriters.Count -eq 0) {
+        Write-Host '  OK   no v1 code path writes the Authored Questions file'
+    } else {
+        Write-Host ("  FAIL v1 writes the Authored Questions file: {0}" -f ($aqWriters | ForEach-Object { "$($_.Filename):$($_.LineNumber)" }) -join ', ') -ForegroundColor Red
+    }
+} finally {
+    Remove-Item -LiteralPath $aqDir -Recurse -Force -ErrorAction SilentlyContinue
+}
+
+$catalogHashAfter = (Get-FileHash -LiteralPath $catalogPathForAq -Algorithm SHA256).Hash
+if ($catalogHashAfter -eq $catalogHashBefore) {
+    Write-Host '  OK   shipped data\categories.json is unchanged'
+} else {
+    Write-Host '  FAIL shipped data\categories.json was modified' -ForegroundColor Red
+}
+
 Write-Host ''
 Write-Host 'Smoke test complete.'

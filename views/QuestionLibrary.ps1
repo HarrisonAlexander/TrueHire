@@ -46,7 +46,7 @@ $Script:QuestionLibraryXaml = @'
       <TextBlock Grid.Row="0" Style="{StaticResource H3}" Text="Question Library" Margin="0,0,0,4"/>
       <TextBlock Grid.Row="1" Style="{StaticResource Caption}" TextWrapping="Wrap"
                  Margin="0,0,0,12"
-                 Text="Read-only base set. Custom additions live per kit."/>
+                 Text="Read-only base set plus your authored questions. Custom additions live per kit."/>
       <TextBox  x:Name="LibSearch" Grid.Row="2" Style="{StaticResource SearchField}" Margin="0,0,0,12"
                 ToolTip="Filter by category, probe text, or interviewer guide"/>
       <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto">
@@ -102,6 +102,7 @@ function _Library-MatchesSearch {
         $CatalogCategory.description
         $Question.probe
         $Question.guide
+        $(if (Test-IsAuthoredQuestion $Question) { 'authored' })
     ) -join "`n"
     return ($hay.ToLowerInvariant().IndexOf($n) -ge 0)
 }
@@ -249,13 +250,17 @@ function _Library-BuildQuestionCard {
     $headerRow.Orientation = 'Horizontal'
     $headerRow.Margin = '0,0,0,8'
 
+    # Authored Questions (the manager's own, from v2) get a distinct green
+    # "AUTHORED" pill in place of the Q<n> catalog number.
+    $isAuthored = Test-IsAuthoredQuestion $Question
     $pill = New-Object System.Windows.Controls.Border
-    $pill.Background    = _Library-MakeBrush '#0B2C45'
+    $pill.Background    = if ($isAuthored) { _Library-MakeBrush '#1B7F4B' } else { _Library-MakeBrush '#0B2C45' }
     $pill.CornerRadius  = New-Object System.Windows.CornerRadius 4
     $pill.Padding       = '7,2'
     $pill.VerticalAlignment = 'Center'
+    if ($isAuthored) { $pill.ToolTip = 'Your own question, accepted in the TrueHire AI companion' }
     $pillText = New-Object System.Windows.Controls.TextBlock
-    $pillText.Text       = "Q$($Question.index)"
+    $pillText.Text       = if ($isAuthored) { 'AUTHORED' } else { "Q$($Question.index)" }
     $pillText.Foreground = [System.Windows.Media.Brushes]::White
     $pillText.FontSize   = 11
     $pillText.FontWeight = 'Bold'
@@ -322,7 +327,8 @@ function _Library-Refresh {
 
     $data = $Script:ShellData
     if (-not $data -or -not $data.Catalog -or -not $data.Catalog.categories) { return }
-    $catalog = $data.Catalog
+    # Shipped Catalog + the manager's Authored Questions (read-only, from v2).
+    $catalog = Get-CatalogWithAuthored $data
     $needle  = "$($Script:LibrarySearchText)"
 
     $catList     = $Root.FindName('LibCatList')
@@ -360,10 +366,14 @@ function _Library-Refresh {
     }
 
     # ----- footer caption ---------------------------------------------
-    $totalQ = 0
-    foreach ($cc in @($catalog.categories)) { $totalQ += @($cc.questions).Count }
+    $totalQ = 0; $totalAuthored = 0
+    foreach ($cc in @($catalog.categories)) {
+        $totalQ += @($cc.questions).Count
+        foreach ($q in @($cc.questions)) { if (Test-IsAuthoredQuestion $q) { $totalAuthored++ } }
+    }
     $totalCats = @($catalog.categories).Count
-    $footer.Text = ("{0} probes across {1} categories." -f $totalQ, $totalCats) + `
+    $authoredNote = if ($totalAuthored -gt 0) { " Includes {0} of your authored questions." -f $totalAuthored } else { '' }
+    $footer.Text = ("{0} probes across {1} categories.{2}" -f $totalQ, $totalCats, $authoredNote) + `
                    "`nCatalog file is read-only. Add custom probes per kit via Interview Kits."
 
     # ----- right pane --------------------------------------------------

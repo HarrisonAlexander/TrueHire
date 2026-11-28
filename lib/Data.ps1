@@ -41,6 +41,9 @@ $Script:KitsPath       = Join-Path $Script:UserDataDir 'kits.json'
 $Script:CandidatesPath = Join-Path $Script:UserDataDir 'candidates.json'
 $Script:SettingsPath   = Join-Path $Script:UserDataDir 'settings.json'
 
+# Written by v2 only (ADR 0002). v1 reads it and never writes it.
+$Script:AuthoredQuestionsPath = Join-Path $Script:UserDataDir 'authored-questions.json'
+
 $Script:CategoriesPath = Join-Path $Script:SeedDir 'categories.json'
 $Script:PositionsPath  = Join-Path $Script:SeedDir 'positions.json'
 
@@ -633,6 +636,167 @@ function Sync-CandidateLegacyRatings {
     }
 }
 
+# ---------------------------------------------------------------------------
+# Authored Questions (v2's authored-questions.json; format in
+# v2\docs\authored-questions.md). v1 READS this file and never writes it: the
+# Questions are merged into an in-memory COPY of the Catalog for the Question
+# Library and the Build/Pick from Catalog dialogs. $Data.Catalog itself stays
+# the shipped Catalog, so exports, migrations and data\categories.json are
+# untouched. Any problem with the file is logged as a WARN and the file is
+# ignored - v1 must always start.
+# ---------------------------------------------------------------------------
+$Script:AuthoredWarned = @{}
+
+function _WarnAuthored {
+    param([string]$Message, [string]$OnceKey)
+    if ($OnceKey) {
+        if ($Script:AuthoredWarned.ContainsKey($OnceKey)) { return }
+        $Script:AuthoredWarned[$OnceKey] = $true
+    }
+    if (Get-Command Write-TrueHireLog -ErrorAction SilentlyContinue) {
+        Write-TrueHireLog -Level WARN -Source 'AuthoredQuestions' -Message $Message
+    }
+}
+
+function Read-AuthoredQuestions {
+    <#
+    Returns the valid Questions from the Authored Questions file, oldest first
+    (emitted one by one - wrap the call in @()). Missing, empty, corrupt,
+    wrong-format or newer-version files yield nothing plus a WARN log line.
+    Opens the file with FileShare.ReadWrite so a read never blocks v2.
+    #>
+    param([string]$Path = $Script:AuthoredQuestionsPath)
+
+    if (-not $Path -or -not (Test-Path -LiteralPath $Path)) {
+        _WarnAuthored ("Authored Questions file not found, ignored: {0}" -f $Path)
+        return
+    }
+    $text = $null
+    try {
+        $fs = [System.IO.File]::Open($Path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
+        try {
+            $sr = New-Object System.IO.StreamReader($fs, [System.Text.Encoding]::UTF8, $true)
+            $text = $sr.ReadToEnd()
+        } finally { $fs.Dispose() }
+    } catch {
+        _WarnAuthored ("Authored Questions file could not be read, ignored: {0} ({1})" -f $Path, $_.Exception.Message)
+        return
+    }
+    if ([string]::IsNullOrWhiteSpace($text)) {
+        _WarnAuthored ("Authored Questions file is empty, ignored: {0}" -f $Path)
+        return
+    }
+    $doc = $null
+    try { $doc = $text | ConvertFrom-Json -ErrorAction Stop } catch {
+        _WarnAuthored ("Authored Questions file is not valid JSON, ignored: {0} ({1})" -f $Path, $_.Exception.Message)
+        return
+    }
+    if (-not $doc -or $doc -is [System.Array] -or [string]$doc.format -ne 'truehire.authored-questions') {
+        _WarnAuthored ("Authored Questions file has an unknown format, ignored: {0}" -f $Path)
+        return
+    }
+    $ver = 0
+    if (-not [int]::TryParse([string]$doc.version, [ref]$ver) -or $ver -lt 1) {
+        _WarnAuthored ("Authored Questions file has no valid version, ignored: {0}" -f $Path)
+        return
+    }
+    if ($ver -gt 1) {
+        _WarnAuthored ("Authored Questions file is version {0}, newer than this app reads (1); ignored: {1}" -f $ver, $Path)
+        return
+    }
+    foreach ($q in @($doc.questions)) {
+        if ($null -eq $q) { continue }
+        $ok = $true
+        foreach ($f in 'id','category_id','probe','guide') {
+            if (-not ($q.PSObject.Properties[$f]) -or [string]::IsNullOrWhiteSpace([string]$q.$f)) { $ok = $false }
+        }
+        if (-not $ok) {
+            _WarnAuthored ("Authored Question '{0}' is missing a required field, skipped: {1}" -f [string]$q.id, $Path)
+            continue
+        }
+        $q
+    }
+}
+
+function Merge-AuthoredQuestions {
+    <#
+    Returns a NEW catalog object: the shipped Catalog plus each Authored
+    Question appended to its Category's questions, marked authored=$true and
+    carrying authoredId. Questions whose category_id isn't in the Catalog are
+    skipped with a WARN (once per Question per session). Never mutates
+    $Catalog or its categories.
+    #>
+    param($Catalog, $Authored)
+    if (-not $Catalog -or -not $Catalog.categories) { return $Catalog }
+
+    $knownIds = @{}
+    foreach ($cc in @($Catalog.categories)) { $knownIds[[string]$cc.id] = $true }
+    $byCat = @{}
+    foreach ($aq in @($Authored)) {
+        if ($null -eq $aq) { continue }
+        $cid = [string]$aq.category_id
+        if (-not $knownIds.ContainsKey($cid)) {
+            _WarnAuthored ("Authored Question '{0}' names Category '{1}', which is not in the Catalog; skipped." -f [string]$aq.id, $cid) -OnceKey ("cat|{0}|{1}" -f [string]$aq.id, $cid)
+            continue
+        }
+        if (-not $byCat.ContainsKey($cid)) { $byCat[$cid] = New-Object System.Collections.ArrayList }
+        [void]$byCat[$cid].Add($aq)
+    }
+
+    $newCats = New-Object System.Collections.ArrayList
+    foreach ($cc in @($Catalog.categories)) {
+        $copy = [ordered]@{}
+        foreach ($p in $cc.PSObject.Properties) { $copy[$p.Name] = $p.Value }
+        $qs = New-Object System.Collections.ArrayList
+        $maxIdx = 0
+        foreach ($q in @($cc.questions)) {
+            if ($null -eq $q) { continue }
+            [void]$qs.Add($q)
+            $i = 0; if ([int]::TryParse([string]$q.index, [ref]$i) -and $i -gt $maxIdx) { $maxIdx = $i }
+        }
+        if ($byCat.ContainsKey([string]$cc.id)) {
+            foreach ($aq in $byCat[[string]$cc.id]) {
+                $maxIdx++
+                [void]$qs.Add([pscustomobject]@{
+                    index      = $maxIdx
+                    score      = ''
+                    probe      = ([string]$aq.probe).Trim()
+                    guide      = ([string]$aq.guide).Trim()
+                    authored   = $true
+                    authoredId = [string]$aq.id
+                    acceptedAt = [string]$aq.accepted_at
+                })
+            }
+        }
+        $copy['questions'] = $qs.ToArray()
+        [void]$newCats.Add([pscustomobject]$copy)
+    }
+
+    $merged = [ordered]@{}
+    foreach ($p in $Catalog.PSObject.Properties) { $merged[$p.Name] = $p.Value }
+    $merged['categories'] = $newCats.ToArray()
+    return [pscustomobject]$merged
+}
+
+function Get-CatalogWithAuthored {
+    <#
+    The Catalog as the Catalog screens show it: shipped + Authored Questions.
+    Falls back to the shipped Catalog when $Data carries no Authored Questions.
+    #>
+    param($Data)
+    if (-not $Data) { return $null }
+    $aqs = $null
+    if ($Data -is [hashtable]) { if ($Data.ContainsKey('AuthoredQuestions')) { $aqs = $Data.AuthoredQuestions } }
+    else { $aqs = $Data.AuthoredQuestions }
+    if (-not $aqs -or @($aqs).Count -eq 0) { return $Data.Catalog }
+    return (Merge-AuthoredQuestions -Catalog $Data.Catalog -Authored $aqs)
+}
+
+function Test-IsAuthoredQuestion {
+    param($Question)
+    return [bool]($Question -and $Question.PSObject.Properties['authored'] -and $Question.authored)
+}
+
 function Load-TrueHireData {
     <#
     Returns a single hashtable containing every collection plus the catalog.
@@ -655,6 +819,8 @@ function Load-TrueHireData {
         Settings   = (_MigrateSettings (Read-JsonFile $Script:SettingsPath))
         Catalog    = $catalog
         Positions  = (Read-JsonFile $Script:PositionsPath)
+        # Read-only; merged into the Catalog screens via Get-CatalogWithAuthored.
+        AuthoredQuestions = @(Read-AuthoredQuestions -Path $Script:AuthoredQuestionsPath)
     }
 }
 
