@@ -116,28 +116,49 @@ Describe 'Generating Suggestions' {
         (Get-ThTReview $srv).Count | Should -Be $before
     }
 
-    It 'stops a turn that runs past the time limit and says so' {
-        Set-ThTModel $srv 'gen-slow'
-        [void](Invoke-ThTApi $srv '/api/settings' -Method POST -Body @{ generator = @{ timeout_sec = 2 } })
+    It 'stops a generation that runs past the time limit and says so' {
+        # -GenerateTimeoutSec is a test-only seam on Start-TrueHire.ps1; the real limit is a fixed 120 seconds.
+        $s = Start-ThTTestServer -TrueHireDataDir $v1 -Arguments ($srvArgs + @('-GenerateTimeoutSec', 2))
         try {
-            $before = (Get-ThTReview $srv).Count
+            [void](Invoke-ThTApi $s '/api/ai/keys/anthropic' -Method POST -Body @{ key = 'anthropic-good-key' })
+            Set-ThTModel $s 'gen-slow'
+            $before = (Get-ThTReview $s).Count
             $sw = [Diagnostics.Stopwatch]::StartNew()
-            $done = Invoke-ThTGenerate $srv @{ category_id = 'Problem_Solving'; count = 2 }
+            $done = Invoke-ThTGenerate $s @{ category_id = 'Problem_Solving'; count = 2 }
             $sw.Elapsed.TotalSeconds | Should -BeLessThan 9
             $done.data.status | Should -Be 'timeout'
             $done.data.error | Should -Match 'did not finish within 2 seconds'
-            (Get-ThTReview $srv).Count | Should -Be $before
-            (Invoke-ThTApi $srv '/api/generate').Json.busy | Should -BeFalse
-        } finally { [void](Invoke-ThTApi $srv '/api/settings' -Method POST -Body @{ generator = @{ timeout_sec = 120 } }) }
+            (Get-ThTReview $s).Count | Should -Be $before
+            (Invoke-ThTApi $s '/api/generate').Json.busy | Should -BeFalse
+        } finally { Stop-ThTTestServer $s; Start-Sleep -Seconds 5 }   # let the fake finish the slow reply
     }
 
-    It 'stops a turn on an agent engine too' {
-        $s = Start-ThTTestServer -TrueHireDataDir $v1
+    It 'counts the retry against the same deadline: one limit for the whole generation' {
+        # gen-bad-slow takes 2 s per reply and is always malformed. With a 3 s limit, a per-attempt timer would let the
+        # retry finish (at about 4 s) and report a bad reply; one deadline for the whole generation stops the retry.
+        $s = Start-ThTTestServer -TrueHireDataDir $v1 -Arguments ($srvArgs + @('-GenerateTimeoutSec', 3))
         try {
-            [void](Invoke-ThTApi $s '/api/settings' -Method POST -Body @{ ai = @{ claude_path = (Join-Path $PSScriptRoot 'fixtures\fake-claude.ps1'); claude_code_model = 'slow-model' }; generator = @{ timeout_sec = 2 } })
+            [void](Invoke-ThTApi $s '/api/ai/keys/anthropic' -Method POST -Body @{ key = 'anthropic-good-key' })
+            Set-ThTModel $s 'gen-bad-slow'
+            $done = Invoke-ThTGenerate $s @{ category_id = 'Problem_Solving'; count = 1 }
+            $done.data.status | Should -Be 'timeout'
+            $done.data.error | Should -Match 'did not finish within 3 seconds'
+        } finally { Stop-ThTTestServer $s; Start-Sleep -Seconds 2 }
+    }
+
+    It 'stops a generation on an agent engine too' {
+        $s = Start-ThTTestServer -TrueHireDataDir $v1 -Arguments @('-GenerateTimeoutSec', 2)
+        try {
+            [void](Invoke-ThTApi $s '/api/settings' -Method POST -Body @{ ai = @{ claude_path = (Join-Path $PSScriptRoot 'fixtures\fake-claude.ps1'); claude_code_model = 'slow-model' } })
             $done = Invoke-ThTGenerate $s @{ category_id = 'Problem_Solving'; count = 1; engine = 'claude_code' }
             $done.data.status | Should -Be 'timeout'
         } finally { Stop-ThTTestServer $s }
+    }
+
+    It 'has no time-limit setting for the manager to change' {
+        $settings = (Invoke-ThTApi $srv '/api/settings').Json
+        $settings.values.PSObject.Properties.Name | Should -Not -Contain 'generator'
+        (Invoke-ThTApi $srv '/api/settings' -Method POST -Body @{ generator = @{ timeout_sec = 2 } }).Status | Should -Be 400
     }
 
     It 'can be cancelled while it runs, saving nothing' {

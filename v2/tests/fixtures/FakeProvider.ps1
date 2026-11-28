@@ -6,6 +6,7 @@
 #   gen-bad-once  malformed on its 1st, 3rd, ... call; valid on its 2nd, 4th, ...
 #   gen-bad       always malformed (an item with no Guide)
 #   gen-slow      waits 6 s, then answers like gen-good (for timeout and cancel)
+#   gen-bad-slow  waits 2 s, then replies malformed (the timeout covers the retry too)
 #   gen-flagged   four Questions (ticket 04): a Catalog near-duplicate, an Authored near-duplicate, a risky topic, a clean one
 # GET /fake/last returns the last POST body as sent; GET /fake/count?model=x how many POSTs used that model. No key needed.
 param([Parameter(Mandatory)][int]$Port, [Parameter(Mandatory)][string]$ReadyFile)
@@ -25,6 +26,7 @@ function Get-GenReply([string]$Model) {
     switch ($Model) {
         'gen-good' { return $goodText }
         'gen-slow' { Start-Sleep -Seconds 6; return $goodText }
+        'gen-bad-slow' { Start-Sleep -Seconds 2; return 'Sure! 1. Tell me about a hard problem.' }
         'gen-bad-once' { if ($n % 2 -eq 1) { return 'Sure! 1. Tell me about a hard problem. 2. Describe a failure.' } else { return $goodText } }
         'gen-bad' { return '{"questions":[{"probe":"Tell me about a hard problem.","guide":""}]}' }
         'gen-flagged' {

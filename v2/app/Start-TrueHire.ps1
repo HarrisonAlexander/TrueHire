@@ -20,6 +20,8 @@ Tests only: a program started with the window host's arguments instead of Window
 Tests only: a program started with the app URL instead of the default browser.
 .PARAMETER AiBaseUrl
 Tests only: sends every AI provider call (Anthropic, OpenAI, OpenRouter) to this base URL (a local fake) instead.
+.PARAMETER GenerateTimeoutSec
+Tests only: the question generator's time limit in seconds instead of the fixed 120.
 .PARAMETER TestActionsDir
 Tests only: a folder of extra actions\*.ps1 to load (the framework's demo actions live in tests\fixtures\actions).
 #>
@@ -32,7 +34,8 @@ param(
     [string]$WindowHostPath,
     [string]$BrowserPath,
     [string]$AiBaseUrl,
-    [string]$TestActionsDir
+    [string]$TestActionsDir,
+    [int]$GenerateTimeoutSec
 )
 # Windows PowerShell 5.1 started from PowerShell 7 inherits PS7's module folders and then can't load its own cmdlets.
 if ($PSVersionTable.PSEdition -ne 'Core') { $env:PSModulePath = (@($env:PSModulePath -split ';') | Where-Object { $_ -and $_ -notmatch '\\PowerShell\\(7[^\\]*\\)?Modules\\?$' }) -join ';' }
@@ -66,6 +69,7 @@ $global:ThState = [hashtable]::Synchronized(@{
                      Deadline = $null })                                                 # question generator (core\Generator.ps1)
     AiStatus   = [hashtable]::Synchronized(@{})                                          # cached agent checks (core\Ai.ps1)
     AiBaseUrl  = $AiBaseUrl
+    GenerateTimeoutSec = $GenerateTimeoutSec                                         # tests only; 0 = the fixed 120 s
     LastBeat   = [DateTime]::UtcNow
     Stop       = $false
     Lock       = [object]::new()

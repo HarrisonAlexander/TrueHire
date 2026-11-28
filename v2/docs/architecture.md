@@ -62,8 +62,9 @@ tests\                       Pester 5 under 5.1: TestHelpers.ps1 + *.Tests.ps1
 - The reply is free text: the prompt asks for `{"questions":[{"probe","guide"}]}` and `ConvertFrom-ThSuggestionReply`
   validates it (fences and prose around the JSON are tolerated; every item needs a non-empty probe and guide; extra
   items are cut to the count). A malformed reply gets exactly one retry; a second failure saves nothing.
-- Each AI turn is stopped after `generator.timeout_sec` (120) on every engine by `Watch-ThGeneration`, which aborts
-  the turn's handle the same way `POST /api/generate/cancel` does.
+- The whole generation, retry included, has one fixed 120-second deadline on every engine (not a setting).
+  `Watch-ThGeneration` stops it by aborting the running turn's handle the same way `POST /api/generate/cancel` does.
+  Tests shorten it with the test-only `Start-TrueHire.ps1 -GenerateTimeoutSec`.
 - Valid Suggestions are appended in one locked write to `<TrueHire data folder>\review-list.json` (v2-owned, ADR 0002):
   `{ version: 1, suggestions: [{ id, kind: 'question', status: 'pending', category_id, category_name, probe, guide,
   requisition_id, requisition_title, engine, model, created_at, flags }] }`. Every entry in the file is pending.

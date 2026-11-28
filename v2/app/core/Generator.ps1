@@ -3,8 +3,9 @@
 # is sent, so Redaction does not apply (ADR 0001).
 #
 # One generation at a time, state in $ThState.Generator { Busy; Cancel; TimedOut; Handle; Deadline }. Two background
-# runspaces: Invoke-ThGeneration (the AI turns) and Watch-ThGeneration (stops a turn after generator.timeout_sec,
-# default 120, on every engine, by aborting its handle - the same way Cancel does).
+# runspaces: Invoke-ThGeneration (the AI turns) and Watch-ThGeneration (stops the generation once one fixed deadline,
+# $ThGenerateTimeoutSec = 120 s from the start, passes - retry included - on every engine, by aborting the running
+# turn's handle the same way Cancel does). Not a setting; tests shorten it with Start-TrueHire.ps1 -GenerateTimeoutSec.
 # Events:
 #   generate_started { category_id, category_name, requisition_id, count, engine, label }
 #   generate_retry   { problem }          the first reply was malformed; asking once more
@@ -13,6 +14,14 @@
 #
 # The AI call returns free text, so the prompt asks for JSON and ConvertFrom-ThSuggestionReply validates it. A malformed
 # reply gets exactly one retry; if that fails too nothing is saved.
+
+$script:ThGenerateTimeoutSec = 120
+
+function Get-ThGenerateTimeoutSec {
+    <# The whole generation's time limit: a fixed 120 s, or Start-TrueHire.ps1 -GenerateTimeoutSec in tests. #>
+    if ([int]$ThState.GenerateTimeoutSec -gt 0) { return [int]$ThState.GenerateTimeoutSec }
+    $script:ThGenerateTimeoutSec
+}
 
 function New-ThGenerationPrompt {
     param([Parameter(Mandatory)]$Category, $Requisition, [Parameter(Mandatory)][int]$Count)
@@ -108,20 +117,20 @@ function Start-ThGeneration {
 function Invoke-ThGeneration {
     param([Parameter(Mandatory)][string]$Engine, [Parameter(Mandatory)]$Category, $Requisition, [Parameter(Mandatory)][int]$Count)
     $gen = $ThState.Generator
-    $timeout = [int](Get-ThSetting generator timeout_sec)
+    $timeout = Get-ThGenerateTimeoutSec
+    $gen.Deadline = [DateTime]::UtcNow.AddSeconds($timeout)   # one deadline for the whole generation, retry included
     $messages = [Collections.Generic.List[object]]::new()
     $messages.Add(@{ role = 'user'; content = (New-ThGenerationPrompt -Category $Category -Requisition $Requisition -Count $Count) })
     $model = $null; $failure = $null
     try {
         $parsed = $null
         for ($attempt = 1; $attempt -le 2; $attempt++) {
-            if ($gen.Cancel) { throw 'cancelled' }
-            $gen.Deadline = [DateTime]::UtcNow.AddSeconds($timeout)
+            if ($gen.Cancel -or $gen.TimedOut) { throw 'cancelled' }
             try {
                 $r = Invoke-ThAiTurn -Engine $Engine -Messages @($messages) `
                     -OnStart { param($h) $gen.Handle = $h; if ($gen.Cancel -or $gen.TimedOut) { Stop-ThAiHandle $h } } `
                     -IsCancelled { [bool]($gen.Cancel -or $gen.TimedOut) }
-            } finally { $gen.Deadline = $null; $gen.Handle = $null }
+            } finally { $gen.Handle = $null }
             if ($gen.Cancel -or $gen.TimedOut) { throw 'cancelled' }
             $model = $r.model
             $parsed = ConvertFrom-ThSuggestionReply -Text $r.text -Count $Count
@@ -166,7 +175,7 @@ function Invoke-ThGeneration {
 }
 
 function Watch-ThGeneration {
-    <# Stops the running turn once its deadline passes. Ends with the generation. #>
+    <# Stops the running turn once the generation's deadline passes. Ends with the generation. #>
     $gen = $ThState.Generator
     while ($gen.Busy -and -not $ThState.Stop) {
         $d = $gen.Deadline

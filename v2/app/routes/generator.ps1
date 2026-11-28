@@ -1,8 +1,5 @@
 # The question generator and the Review list (core\Generator.ps1, core\ReviewList.ps1).
 
-# Seconds one AI turn of a generation may take before it is stopped (every engine).
-Register-ThSetting -Section generator -Name timeout_sec -Default 120
-
 Register-ThRoute GET '^/api/review$' {
     param($Http)
     $out = [ordered]@{ data_folder = (Get-ThTrueHireDataFolder); suggestions = @(); error = $null }
