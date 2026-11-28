@@ -6,11 +6,11 @@
 
 **Status:** ready-for-agent
 
-- [ ] The Question Library lists Authored Questions under their Category with a visible "authored" label, and they are searchable
-- [ ] Build from Catalog lets the manager tick Authored Questions alongside shipped ones, and the Kit stores its own copy
-- [ ] The shipped Catalog is never modified
-- [ ] A missing, empty or corrupt Authored Questions file is ignored with a log warning; v1 starts and works normally
-- [ ] An Authored Question whose Category isn't in the Catalog is skipped with a log warning
-- [ ] v1 never writes the Authored Questions file
-- [ ] The smoke test gains checks for: the merge with a sample file, a missing file, a corrupt file, and an unchanged shipped Catalog
-- [ ] The existing smoke test still passes in full
+- [x] The Question Library lists Authored Questions under their Category with a visible "authored" label, and they are searchable
+- [x] Build from Catalog lets the manager tick Authored Questions alongside shipped ones, and the Kit stores its own copy
+- [x] The shipped Catalog is never modified
+- [x] A missing, empty or corrupt Authored Questions file is ignored with a log warning; v1 starts and works normally
+- [x] An Authored Question whose Category isn't in the Catalog is skipped with a log warning
+- [x] v1 never writes the Authored Questions file
+- [x] The smoke test gains checks for: the merge with a sample file, a missing file, a corrupt file, and an unchanged shipped Catalog
+- [x] The existing smoke test still passes in full
