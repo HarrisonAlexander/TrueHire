@@ -68,3 +68,19 @@ function Get-ThCatalogCategories {
     }
     , @($out)
 }
+
+function Get-ThCatalogCategory([string]$Id) {
+    <# One Catalog Category with its Questions: { id, name, description, questions[{probe, guide}] }, or $null. #>
+    $cat = Read-ThJsonFile (Get-ThCatalogPath)
+    if (-not $cat) { throw "The Catalog was not found at $(Get-ThCatalogPath)" }
+    $c = @($cat.categories) | Where-Object { [string]$_.id -eq $Id } | Select-Object -First 1
+    if (-not $c) { return $null }
+    $name = if ($c.displayName) { $c.displayName } else { $c.name }
+    [ordered]@{ id = [string]$c.id; name = [string]$name; description = [string]$c.description
+        questions = @(foreach ($q in @($c.questions)) { if ($q.probe) { [ordered]@{ probe = [string]$q.probe; guide = [string]$q.guide } } }) }
+}
+
+function Get-ThRequisition([string]$Id) {
+    <# One of v1's Requisitions by id (the fields Get-ThRequisitions exposes), or $null. #>
+    @((Get-ThRequisitions).requisitions) | Where-Object { $_.id -eq $Id } | Select-Object -First 1
+}

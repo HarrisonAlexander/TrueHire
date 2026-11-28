@@ -2,7 +2,7 @@
 # The ai.* settings are declared here (core\ loads before Settings.ps1 would let core\Ai.ps1 declare them); the Settings
 # dialog shows them automatically. Model '' for an agent = the CLI's own default.
 
-Register-ThSetting -Section ai -Name engine -Default 'auto' -Allowed (@('auto') + (Get-ThAiEngineNames))
+Register-ThSetting -Section ai -Name engine -Default 'anthropic' -Allowed (@('auto') + (Get-ThAiEngineNames))
 Register-ThSetting -Section ai -Name system_prompt -Default 'You are a helpful assistant inside a Windows desktop app. Answer concisely.'
 Register-ThSetting -Section ai -Name claude_code_model -Default ''
 Register-ThSetting -Section ai -Name claude_path -Default ''

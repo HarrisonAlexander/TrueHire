@@ -10,14 +10,14 @@ The provider defaults to the Anthropic API on first run, and the manager can ent
 
 **Status:** ready-for-agent
 
-- [ ] The manager can choose a Catalog Category, an optional Requisition and a count from 1 to 10, then start generation
-- [ ] The prompt includes the Category's name, its description and its existing Catalog Questions as style examples, plus the Requisition's title when one is chosen
-- [ ] Guides follow the Catalog pattern of evidence-seeking questions ("Did the candidate…? Was there…?")
-- [ ] Each returned item must have a non-empty Probe and Guide; valid items are saved as pending Suggestions tagged with their Category
-- [ ] Malformed output triggers exactly one automatic retry; if the retry also fails, the manager sees a plain-English error and no partial Suggestions are saved
-- [ ] A generation turn is stopped after 120 seconds on every provider, and the manager sees a timeout error
-- [ ] The manager can cancel a generation in progress
-- [ ] The Anthropic API is the first-run provider, and its key can be entered and saved through the framework's encrypted secret store
-- [ ] The Review list shows pending Suggestions with their Category, Probe and Guide, and they survive a restart
-- [ ] Pester tests against the framework's fake provider cover a good reply, a malformed reply fixed on retry, a malformed reply after retry, and a timeout
-- [ ] v1's files remain byte-for-byte unchanged (the ticket 01 guard still passes)
+- [x] The manager can choose a Catalog Category, an optional Requisition and a count from 1 to 10, then start generation
+- [x] The prompt includes the Category's name, its description and its existing Catalog Questions as style examples, plus the Requisition's title when one is chosen
+- [x] Guides follow the Catalog pattern of evidence-seeking questions ("Did the candidate…? Was there…?")
+- [x] Each returned item must have a non-empty Probe and Guide; valid items are saved as pending Suggestions tagged with their Category
+- [x] Malformed output triggers exactly one automatic retry; if the retry also fails, the manager sees a plain-English error and no partial Suggestions are saved
+- [x] A generation turn is stopped after 120 seconds on every provider, and the manager sees a timeout error
+- [x] The manager can cancel a generation in progress
+- [x] The Anthropic API is the first-run provider, and its key can be entered and saved through the framework's encrypted secret store
+- [x] The Review list shows pending Suggestions with their Category, Probe and Guide, and they survive a restart
+- [x] Pester tests against the framework's fake provider cover a good reply, a malformed reply fixed on retry, a malformed reply after retry, and a timeout
+- [x] v1's files remain byte-for-byte unchanged (the ticket 01 guard still passes)

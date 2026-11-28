@@ -27,11 +27,13 @@ app\
     Chat.ps1                 the chat conversation: Start-/Stop-ThChatTurn, Clear-ThChat
   routes\*.ps1               HTTP API, one file per area
     TrueHireData.ps1         TrueHire (v1) data, read-only: Catalog, Requisitions, data folder setting, v1-file write guard
+    ReviewList.ps1           the Review list file (review-list.json in the TrueHire data folder): read, append
+    Generator.ps1            the question generator: prompt, reply validation + one retry, timeout watchdog, cancel
   actions\*.ps1              one file per action the UI can run (none yet; the framework's demo actions live in
                              tests\fixtures\actions, loaded only with Start-TrueHire.ps1 -TestActionsDir)
   window\Show-ThWindow.ps1   the window host (WinForms + WebView2); lib\ = WebView2 SDK assemblies + loaders
   ui\                        index.html, app.css (tokens), theme.js, app.js (th core), tabs.js, ai.js, truehire.js,
-                             settings.js, icon.ico
+                             generator.js, settings.js, icon.ico
 data\                        runtime (git-ignored): settings.json, secrets.json, truehire.log, truehire.lock,
                              webview-<port>\ (WebView2 profile, deleted on exit), t\ (scratch, emptied at launch; t\tmp = %TEMP%)
 tests\                       Pester 5 under 5.1: TestHelpers.ps1 + *.Tests.ps1
@@ -47,6 +49,21 @@ tests\                       Pester 5 under 5.1: TestHelpers.ps1 + *.Tests.ps1
 - The Catalog is read from `..\data\categories.json` (the repo's shipped Catalog), so v2 runs from inside the repo.
 - There is no chat screen. The framework's `/api/chat` routes stay only because the AI tests drive them. Don't add a
   chat about Candidates (ADR 0001).
+
+## Question generator and Review list (core\Generator.ps1, core\ReviewList.ps1)
+
+- The manager picks a Catalog Category, an optional Requisition and a count (1-10); `POST /api/generate` starts one
+  generation (409 while one runs). The prompt carries the Category's name, description and Catalog Questions as style
+  examples, plus the Requisition's title. No Candidate data is sent, so Redaction does not apply (ADR 0001).
+- The engine is the default (`ai.engine`, first-run default `anthropic`); other engines stay selectable in Settings.
+- The reply is free text: the prompt asks for `{"questions":[{"probe","guide"}]}` and `ConvertFrom-ThSuggestionReply`
+  validates it (fences and prose around the JSON are tolerated; every item needs a non-empty probe and guide; extra
+  items are cut to the count). A malformed reply gets exactly one retry; a second failure saves nothing.
+- Each AI turn is stopped after `generator.timeout_sec` (120) on every engine by `Watch-ThGeneration`, which aborts
+  the turn's handle the same way `POST /api/generate/cancel` does.
+- Valid Suggestions are appended in one locked write to `<TrueHire data folder>\review-list.json` (v2-owned, ADR 0002):
+  `{ version: 1, suggestions: [{ id, kind: 'question', status: 'pending', category_id, category_name, probe, guide,
+  requisition_id, requisition_title, engine, model, created_at }] }`. Every entry in the file is pending.
 
 ## Runtime model
 
@@ -86,6 +103,10 @@ for the launch; trim it if your app emits a lot).
 | `chat_text` | `text` (a delta; append) | `Invoke-ThChatTurn` |
 | `chat_done` | `status (ok/error/cancelled), engine, label, model, usage {input_tokens, output_tokens, cost_usd}, error` | `Invoke-ThChatTurn` |
 | `chat_cleared` | `{}` | `Clear-ThChat` |
+| `generate_started` | `category_id, category_name, requisition_id, count, engine, label` | `Start-ThGeneration` |
+| `generate_retry` | `problem` (the first reply was malformed) | `Invoke-ThGeneration` |
+| `generate_done` | `status (ok/error/timeout/cancelled), added, error` | `Invoke-ThGeneration` |
+| `review_changed` | `{}` (the Review list file changed) | `Invoke-ThGeneration` |
 
 ## HTTP API
 
@@ -106,6 +127,10 @@ for the launch; trim it if your app emits a lot).
 | `POST /api/jobs/<id>/approve` \| `deny` \| `cancel` | 200; 409 wrong state; 404 unknown |
 | `GET /api/catalog` | `{ categories: [{id, name, description}] }`; 500 when the Catalog can't be read |
 | `GET /api/requisitions` | `{ data_folder, folder_exists, requisitions: [{id, req_number, title, status, department, location, openings, target_hire_date}], error }` |
+| `GET /api/review` | `{ data_folder, suggestions: [...review-list.json entries], error }` |
+| `POST /api/generate {category_id, requisition_id?, count, engine?}` | 202 `{ category_id, category_name, requisition_id, count, engine, label }`; 400 bad input / no engine; 409 one is running |
+| `GET /api/generate` | `{ busy }` |
+| `POST /api/generate/cancel` | 200; 409 nothing running |
 | `GET /api/ai[?refresh=1]` | `{ setting, engine (resolved default or null), engines: [{engine, label, kind agent\|provider, available, status, status_label, detail, path, model}], busy }` |
 | `GET /api/ai/keys` | `{ providers: [{provider, label, has_key, masked}] }` |
 | `POST /api/ai/keys/<anthropic\|openai\|openrouter> {key}` / `.../delete` | 200 keys view; 400 empty key |

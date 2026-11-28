@@ -62,7 +62,9 @@ $global:ThState = [hashtable]::Synchronized(@{
     Jobs       = [hashtable]::Synchronized(@{})                                          # job id -> record (core\Jobs.ps1)
     Chat       = [hashtable]::Synchronized(@{ Messages = [Collections.ArrayList]::Synchronized([Collections.ArrayList]::new())
                      Busy = $false; Cancel = $false; Handle = $null })                   # the conversation (core\Chat.ps1)
-    AiStatus   = [hashtable]::Synchronized(@{})                                          # cached agent checks (core\Ai.ps1)
+    Generator  = [hashtable]::Synchronized(@{ Busy = $false; Cancel = $false; TimedOut = $false; Handle = $null
+                     Deadline = $null })                                                 # question generator (core\Generator.ps1)
+    AiStatus   =[hashtable]::Synchronized(@{})                                          # cached agent checks (core\Ai.ps1)
     AiBaseUrl  = $AiBaseUrl
     LastBeat   = [DateTime]::UtcNow
     Stop       = $false

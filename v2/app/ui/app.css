@@ -95,3 +95,9 @@ legend { color: var(--muted); font-size: 12px; padding: 0 4px; }
 .item-head { display: flex; gap: 10px; align-items: center; }
 .item-head .pill { margin-left: auto; }
 .empty[hidden] { display: none; }
+
+/* Question generator (generator.js) */
+.gen-form { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; max-width: 900px; }
+.gen-form label { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; color: var(--muted); }
+.gen-form input[type=number] { width: 5em; }
+.item .guide { color: var(--muted); font-size: 13px; }

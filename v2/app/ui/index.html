@@ -25,6 +25,7 @@
     <nav class="tabs" role="tablist">
       <button class="tab" role="tab" data-tab="catalog" aria-selected="true" type="button">Catalog</button>
       <button class="tab" role="tab" data-tab="requisitions" aria-selected="false" type="button">Requisitions</button>
+      <button class="tab" role="tab" data-tab="generate" aria-selected="false" type="button">Generate Questions</button>
     </nav>
 
     <section id="view-catalog" class="view scroll" role="tabpanel" aria-label="Catalog">
@@ -37,6 +38,23 @@
       <p id="requisitions-error" class="note fail" hidden></p>
       <ul id="requisition-list" class="item-list"></ul>
       <p id="requisitions-empty" class="empty" hidden></p>
+    </section>
+
+    <section id="view-generate" class="view scroll" role="tabpanel" aria-label="Generate Questions" hidden>
+      <p class="hint">The AI suggests new Questions for one Catalog Category. They go to the Review list below; nothing is added to the Catalog or to any Kit.</p>
+      <form id="gen-form" class="gen-form" autocomplete="off">
+        <label>Category <select id="gen-category" required></select></label>
+        <label>Requisition (optional) <select id="gen-requisition"><option value="">None</option></select></label>
+        <label>How many <input id="gen-count" type="number" min="1" max="10" step="1" value="3" required></label>
+        <button id="gen-start" class="btn primary" type="submit">Generate</button>
+        <button id="gen-cancel" class="btn" type="button" hidden>Cancel</button>
+      </form>
+      <p id="gen-engine" class="hint"></p>
+      <p id="gen-status" class="note" role="status"></p>
+      <h3>Review list</h3>
+      <p id="review-error" class="note fail" hidden></p>
+      <ul id="review-list" class="item-list"></ul>
+      <p id="review-empty" class="empty" hidden>No pending Suggestions. Generate some above.</p>
     </section>
   </div>
 </div>
@@ -70,6 +88,7 @@
 <script src="tabs.js"></script>
 <script src="ai.js"></script>
 <script src="truehire.js"></script>
+<script src="generator.js"></script>
 <script src="settings.js"></script>
 </body>
 </html>

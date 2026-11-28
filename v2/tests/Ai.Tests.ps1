@@ -39,8 +39,11 @@ Describe 'AI engines' {
         ($ai.engines | Where-Object engine -eq 'claude_code').status | Should -Be 'ready'
         ($ai.engines | Where-Object engine -eq 'codex').detail | Should -Match 'ChatGPT'
         ($ai.engines | Where-Object engine -eq 'anthropic').status | Should -Be 'no_key'
-        $ai.setting | Should -Be 'auto'
-        $ai.engine | Should -Be 'claude_code'
+        $ai.setting | Should -Be 'anthropic'   # the first-run default (ticket 02)
+        $ai.engine | Should -Be 'anthropic'
+        [void](Invoke-ThTApi $srv '/api/settings' -Method POST -Body @{ ai = @{ engine = 'auto' } })
+        try { (Invoke-ThTApi $srv '/api/ai').Json.engine | Should -Be 'claude_code' }
+        finally { [void](Invoke-ThTApi $srv '/api/settings' -Method POST -Body @{ ai = @{ engine = 'anthropic' } }) }
     }
 
     It 'declares the AI settings for the Settings dialog' {
@@ -133,7 +136,7 @@ Describe 'Chat' {
     It 'uses the default engine from Settings when none is picked' {
         [void](Invoke-ThTApi $srv '/api/settings' -Method POST -Body @{ ai = @{ engine = 'codex' } })
         try { (Invoke-ThTChat $srv 'who answers' '')[0].data.engine | Should -Be 'codex' }
-        finally { [void](Invoke-ThTApi $srv '/api/settings' -Method POST -Body @{ ai = @{ engine = 'auto' } }) }
+        finally { [void](Invoke-ThTApi $srv '/api/settings' -Method POST -Body @{ ai = @{ engine = 'anthropic' } }) }
     }
 
     It 'clears the conversation' {
@@ -159,7 +162,7 @@ Describe 'No engine available' {
     It 'says so instead of failing obscurely' {
         $s = Start-ThTTestServer
         try {
-            [void](Invoke-ThTApi $s '/api/settings' -Method POST -Body @{ ai = @{ claude_path = 'C:\nope\claude.exe'; codex_path = 'C:\nope\codex.exe' } })
+            [void](Invoke-ThTApi $s '/api/settings' -Method POST -Body @{ ai = @{ engine = 'auto'; claude_path = 'C:\nope\claude.exe'; codex_path = 'C:\nope\codex.exe' } })
             (Invoke-ThTApi $s '/api/ai').Json.engine | Should -BeNullOrEmpty
             $r = Invoke-ThTApi $s '/api/chat' -Method POST -Body @{ text = 'hello' }
             $r.Status | Should -Be 400
