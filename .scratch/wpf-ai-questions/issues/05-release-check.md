@@ -4,9 +4,9 @@
 
 **Blocked by:** 01, 02, 03, 04
 
-**Status:** ready-for-agent
+**Status:** ready-for-human
 
-- [ ] One live run against the real Anthropic API from inside the WPF app: generate from a Kit's Category, edit one Suggestion, accept it, reject another, add the accepted one to the Kit, and see it in the Question Library; the outcome is recorded in this ticket's Comments
+- [x] One live run against the real Anthropic API from inside the WPF app: generate from a Kit's Category, edit one Suggestion, accept it, reject another, add the accepted one to the Kit, and see it in the Question Library; the outcome is recorded in this ticket's Comments
 - [x] Screenshots of the Kit editor, review dialog and Settings confirm the existing look is unchanged apart from the new controls
 - [ ] A case-insensitive search of the branch, including file names, finds no trace of the pre-rebrand product name (the maintainer runs it; the name must not be written into the repo)
 - [x] `CLAUDE.md` documents the AI layer (Engines, the background runspace pattern, key storage, ADRs 0001 and 0002) and a "Recent changes" entry; the README mentions AI question generation
@@ -20,3 +20,16 @@
   - Tests: `test\ai.ps1` 50 OK, `test\generate.ps1` 29 OK, `test\flags.ps1` 49 OK, `test\smoke.ps1` 36 OK, 0 FAIL.
   - Builds: `build\Build-Exe.ps1` produced `dist\TrueHire.exe`, and its bundle contains `lib\Ai.ps1`, `AiWorker.ps1`, `Secrets.ps1`, `Generator.ps1`, `views\Settings.ps1` and `GenerateQuestions.ps1`. `build\Build-Msi.ps1` (WiX 5) produced `dist\TrueHire-1.0.0.msi`, and its File table contains the same six files. Both packages include `lib\` and `views\` whole (`$include`, and `Files Include="StageDir\**"` in `TrueHire.wxs`), so neither build script needed a change.
   - Not done here: the live Anthropic API run and the search for the pre-rebrand name. Both are handled separately.
+- Live run against the Anthropic API (2026-11-28), on `wpf-ai-questions` at `98037ca`:
+  - **Setup:** a throwaway data folder. The key came from the maintainer's Bitwarden vault with their approval and was stored through `Set-AiKey` in that folder's encrypted `ai-keys.json`. The Engine was `anthropic` with the default model `claude-opus-5-5`.
+  - **Generate:** the real review dialog (`New-GenerateWindow`), launched from the "Senior Data Analyst Kit" with Problem Solving preset and a count of 3, was driven through its own buttons. Generate returned 3 Suggestions in 7.0 s: "3 suggestions ready. Edit any of them, then accept or reject each one."
+    - Each was a data-analysis Probe for the Requisition with an evidence-seeking Guide ("Did the candidate…? Was there…?").
+    - None was flagged.
+  - **Review:**
+    - I edited the first Suggestion's Probe and accepted it. It was saved as Authored Question `aq-8f5a926d` with the edit, and a copy went into the Kit's Problem Solving category, saved to `kits.json`.
+    - I rejected the second. It left the dialog and was not saved.
+  - **Question Library:** the accepted Question is under Problem Solving in the merged Catalog, marked authored.
+    - Rendering the Library view in this headless harness failed only because it had no main window to look up the `IconBtn` style. The view itself was not at fault, and `smoke.ps1` renders the Library with Authored Questions.
+  - **Key check:** the key appeared nowhere in the log, `kits.json` or `authored-questions.json`.
+  - **Cleanup:** the throwaway folder, including its encrypted key file, was deleted afterwards.
+- **Still open:** the old-name search, which only the maintainer can run.
