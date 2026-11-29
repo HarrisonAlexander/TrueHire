@@ -420,12 +420,13 @@ Check 'a CLI that is not signed in gets its own fix-it message' {
 }
 
 Check 'CLIs are found on PATH (a real exe first, else the exe an npm shim launches) and in their usual install folders' {
-    $saved = @{ PATH = $env:PATH; APPDATA = $env:APPDATA; USERPROFILE = $env:USERPROFILE }
+    $saved = @{ PATH = $env:PATH; APPDATA = $env:APPDATA; USERPROFILE = $env:USERPROFILE; LOCALAPPDATA = $env:LOCALAPPDATA; FNM_DIR = $env:FNM_DIR }
     $box = Join-Path $tmpData 'clibox'
     function Touch([string]$p) { New-Item -ItemType Directory -Force -Path (Split-Path $p) | Out-Null; [IO.File]::WriteAllText($p, '') ; $p }
     $codexVendor = 'node_modules\@openai\codex\node_modules\@openai\codex-win32-x64\vendor\x86_64-pc-windows-msvc\bin\codex.exe'
     try {
         $env:APPDATA = Join-Path $box 'appdata'; $env:USERPROFILE = Join-Path $box 'home'
+        $env:LOCALAPPDATA = Join-Path $box 'local'; $env:FNM_DIR = $null
         # 1) nothing anywhere
         $env:PATH = Join-Path $box 'empty'; New-Item -ItemType Directory -Force $env:PATH | Out-Null
         $none = '{0}|{1}' -f (Find-AiCli 'claude_code'), (Find-AiCli 'codex')
@@ -446,9 +447,39 @@ Check 'CLIs are found on PATH (a real exe first, else the exe an npm shim launch
         $exeClaude = Touch (Join-Path $exeDir 'claude.exe'); $exeCodex = Touch (Join-Path $exeDir 'codex.exe')
         $env:PATH = "$exeDir;$shimDir"
         $exes = '{0}|{1}' -f (Find-AiCli 'claude_code'), (Find-AiCli 'codex')
-    } finally { $env:PATH = $saved.PATH; $env:APPDATA = $saved.APPDATA; $env:USERPROFILE = $saved.USERPROFILE }
+    } finally { foreach ($k in $saved.Keys) { [Environment]::SetEnvironmentVariable($k, $saved[$k]) } }
     $ok = $none -eq '|' -and $known -eq "$homeClaude|$npmCodex" -and $shims -eq "$shimClaude|$shimCodex" -and $exes -eq "$exeClaude|$exeCodex"
     Expect $ok ("none='{0}' known='{1}' shims='{2}' exes='{3}'" -f $none, $known, $shims, $exes)
+}
+
+Check 'CLIs installed under an fnm-managed Node are found without fnm on PATH (newest Node first; FNM_DIR, APPDATA or LOCALAPPDATA)' {
+    $saved = @{ PATH = $env:PATH; APPDATA = $env:APPDATA; USERPROFILE = $env:USERPROFILE; LOCALAPPDATA = $env:LOCALAPPDATA; FNM_DIR = $env:FNM_DIR }
+    $box = Join-Path $tmpData 'fnmbox'
+    function Touch([string]$p) { New-Item -ItemType Directory -Force -Path (Split-Path $p) | Out-Null; [IO.File]::WriteAllText($p, '') ; $p }
+    $claudeRel = 'node_modules\@anthropic-ai\claude-code\bin\claude.exe'
+    $codexRel = 'node_modules\@openai\codex\node_modules\@openai\codex-win32-x64\vendor\x86_64-pc-windows-msvc\bin\codex.exe'
+    $res = @{}
+    try {
+        $env:USERPROFILE = Join-Path $box 'home'; $env:PATH = Join-Path $box 'empty'; New-Item -ItemType Directory -Force $env:PATH | Out-Null
+        # Default fnm folder under APPDATA: v9 and v25 both have the CLIs; v25 must win (a version sort, not a text sort).
+        $env:APPDATA = Join-Path $box 'appdata'; $env:LOCALAPPDATA = Join-Path $box 'local'; $env:FNM_DIR = $null
+        $vers = Join-Path $env:APPDATA 'fnm\node-versions'
+        foreach ($v in 'v9.11.2', 'v25.8.1') { [void](Touch (Join-Path $vers "$v\installation\$claudeRel")); [void](Touch (Join-Path $vers "$v\installation\$codexRel")) }
+        $res.appdata = '{0}|{1}' -f (Find-AiCli 'claude_code'), (Find-AiCli 'codex')
+        $res.appdataWant = '{0}|{1}' -f (Join-Path $vers "v25.8.1\installation\$claudeRel"), (Join-Path $vers "v25.8.1\installation\$codexRel")
+        # FNM_DIR pointing elsewhere
+        $env:APPDATA = Join-Path $box 'appdata2'; $env:FNM_DIR = Join-Path $box 'customfnm'
+        $res.fnmdir = Find-AiCli 'claude_code'
+        $res.fnmdirNone = $res.fnmdir
+        $res.fnmdirWant = Touch (Join-Path $env:FNM_DIR "node-versions\v22.1.0\installation\$claudeRel")
+        $res.fnmdir = Find-AiCli 'claude_code'
+        # LOCALAPPDATA\fnm
+        $env:FNM_DIR = $null
+        $res.localWant = Touch (Join-Path $env:LOCALAPPDATA "fnm\node-versions\v20.0.0\installation\$codexRel")
+        $res.local = Find-AiCli 'codex'
+    } finally { foreach ($k in $saved.Keys) { [Environment]::SetEnvironmentVariable($k, $saved[$k]) } }
+    $ok = $res.appdata -eq $res.appdataWant -and -not $res.fnmdirNone -and $res.fnmdir -eq $res.fnmdirWant -and $res.local -eq $res.localWant
+    Expect $ok (($res.GetEnumerator() | Sort-Object Name | ForEach-Object { "$($_.Name)='$($_.Value)'" }) -join ' ')
 }
 
 # ==== Settings dialog, driven headlessly ======================================

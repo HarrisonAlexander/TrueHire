@@ -37,7 +37,8 @@ function Get-AiEngineDef {
               Command       the name looked up on PATH
               ShimExe       regex for the native exe an npm .cmd/.ps1 shim launches ($null: don't read shims)
               KnownPaths    usual install locations (environment variables expanded)
-              VendorDirs    extra folders (besides the PATH folders of Command) to look for VendorPaths under
+              VendorDirs    extra folders (besides the PATH folders of Command and every fnm-installed Node,
+                            see Get-AiNodeGlobalDirs) to look for VendorPaths under
               VendorPaths   the native exe relative to those folders
               StatusArgs    the sign-in status command (no model call); StatusFormat says how to read its output
               NotSignedIn   the plain-English fix when that command fails
@@ -51,8 +52,8 @@ function Get-AiEngineDef {
     switch ($Engine) {
         'claude_code' { return @{ Name = 'claude_code'; Label = 'Claude Code CLI'; Kind = 'cli'; DefaultModel = ''
             PathSetting = 'ClaudePath'; Command = 'claude'; ShimExe = 'claude\.exe'
-            KnownPaths = @('%USERPROFILE%\.local\bin\claude.exe', '%APPDATA%\npm\node_modules\@anthropic-ai\claude-code\bin\claude.exe')
-            VendorDirs = @(); VendorPaths = @()
+            KnownPaths = @('%USERPROFILE%\.local\bin\claude.exe')
+            VendorDirs = @('%APPDATA%\npm'); VendorPaths = @('node_modules\@anthropic-ai\claude-code\bin\claude.exe')
             StatusArgs = @('auth', 'status'); StatusFormat = 'claude'
             NotSignedIn = 'Claude Code is installed but not signed in. Run "claude" once in a terminal and sign in.'
             # No tools, no MCP servers, no transcript written under ~\.claude\projects.
@@ -87,13 +88,32 @@ function Get-AiEngineDef {
 
 # ---- CLIs: find, start, stop ---------------------------------------------------
 
+function Get-AiNodeGlobalDirs {
+    <#
+    The global npm folder of every Node that fnm installed, newest version first.
+    fnm puts a CLI on PATH only inside a shell where fnm is active (a per-shell
+    fnm_multishells link), so an app started from Explorer would otherwise miss it.
+    fnm's folder is %FNM_DIR%, else %APPDATA%\fnm, else %LOCALAPPDATA%\fnm.
+    #>
+    $roots = @($env:FNM_DIR, (Join-Path ([string]$env:APPDATA) 'fnm'), (Join-Path ([string]$env:LOCALAPPDATA) 'fnm')) |
+        Where-Object { $_ } | ForEach-Object { Join-Path $_ 'node-versions' } | Select-Object -Unique
+    foreach ($r in $roots) {
+        if (-not [IO.Directory]::Exists($r)) { continue }
+        $vers = foreach ($d in [IO.Directory]::GetDirectories($r)) {
+            $v = $null; [void][version]::TryParse(([IO.Path]::GetFileName($d) -replace '^v', ''), [ref]$v)
+            [pscustomobject]@{ Dir = Join-Path $d 'installation'; Ver = $(if ($v) { $v } else { [version]'0.0' }) }
+        }
+        @($vers | Sort-Object Ver -Descending | ForEach-Object Dir)
+    }
+}
+
 function Find-AiCli {
     <#
     Full path of the Claude Code or Codex CLI, or $null when not installed.
     -Override (a saved path) is used alone. Otherwise PATH, preferring a real
     .exe; an npm .cmd/.ps1 shim is read for the native exe it launches; then
-    well-known install locations. A .ps1 runs under Windows PowerShell (that
-    is how the tests inject a fake CLI).
+    well-known install locations, including every fnm-installed Node. A .ps1
+    runs under Windows PowerShell (that is how the tests inject a fake CLI).
     #>
     param([Parameter(Mandatory)][string]$Engine, [string]$Override)
     if ($Override) { if ([IO.File]::Exists($Override)) { return [IO.Path]::GetFullPath($Override) } else { return $null } }
@@ -103,7 +123,7 @@ function Find-AiCli {
     $expand = { param($p) [Environment]::ExpandEnvironmentVariables($p) }
     $candidates = @(foreach ($p in $def.KnownPaths) { & $expand $p })
     if (@($def.VendorPaths).Count) {
-        $dirs = @($found | ForEach-Object { Split-Path $_ -Parent }) + @(foreach ($d in $def.VendorDirs) { & $expand $d })
+        $dirs = @($found | ForEach-Object { Split-Path $_ -Parent }) + @(foreach ($d in $def.VendorDirs) { & $expand $d }) + @(Get-AiNodeGlobalDirs)
         $candidates += @(foreach ($d in ($dirs | Select-Object -Unique)) { foreach ($v in $def.VendorPaths) { Join-Path $d $v } })
     }
     $exe = $found | Where-Object { $_ -like '*.exe' } | Select-Object -First 1
