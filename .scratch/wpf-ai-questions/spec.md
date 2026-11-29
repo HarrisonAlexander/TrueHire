@@ -19,12 +19,12 @@ The hiring manager can use AI to draft behavioral interview Questions without le
 
 ## Prior art to reuse (code, not UI)
 
-The rejected companion app is in the local tag `archive/v2-webapp-ai`. Read files with `git show archive/v2-webapp-ai:<path>`.
+Copies of the rejected companion app's files are in the prior-art folder outside the repo: `C:\Users\H\AppData\Local\Temp\claude\M--VAULT-X-H-portfolio-starMatch\66741ab0-f034-4ee0-9858-6fcdce98905b\scratchpad\prior-art`. Paths below are relative to it.
 
 - `v2/app/core/Ai.ps1`: PowerShell 5.1 code for all five engines. It finds the CLIs, calls each one, parses streamed output, handles cancel and reports tokens.
 - `v2/app/core/Generator.ps1`: the prompt built from the Category, its description, its Catalog Questions as style examples and an optional Requisition title. It asks for JSON, validates it, retries once and uses a 120 s deadline.
 - `v2/app/core/Flags.ps1`: the near-duplicate and risky-topic checks, with word-boundary topic lists.
-- `lib/Data.ps1` and `views/QuestionLibrary.ps1`/`views/InterviewKits.ps1` on that tag: v1 reading and merging Authored Questions into the Catalog screens with an AUTHORED label. These are reusable almost as-is.
+- `v1/lib/Data.ps1`, `v1/views/QuestionLibrary.ps1`, `v1/views/InterviewKits.ps1` and `v1-authored-questions.diff` (that diff against `main`): v1 reading and merging Authored Questions into the Catalog screens with an AUTHORED label. These are reusable almost as-is.
 - `v2/docs/authored-questions.md`: the Authored Questions file format. v1 now owns and writes this file.
 - The tests under `v2/tests/` show the cases worth covering: the fake engines, a malformed reply, the retry, the timeout and cancel.
 

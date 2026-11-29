@@ -1,6 +1,6 @@
 # AI lives inside the WPF app, with its current look
 
-AI question generation is built into the existing WPF app (v1). It uses the same window, the same theme and the same screens, plus a "Generate with AI" button and a review dialog. A separate web companion app (WebView2 plus a loopback server, from the native-window-webapp framework) was built and then rejected. Its dark web UI was a drastic change from the app the manager knows, and running two apps made the AI feel bolted on. That work is archived in the local tag `archive/v2-webapp-ai`. Reuse its code, not its UI.
+AI question generation is built into the existing WPF app (v1). It uses the same window, the same theme and the same screens, plus a "Generate with AI" button and a review dialog. A separate web companion app (WebView2 plus a loopback server, from the native-window-webapp framework) was built and then rejected. Its dark web UI was a drastic change from the app the manager knows, and running two apps made the AI feel bolted on. That branch was deleted. Its engine, generator and flag code were reused here, but not its UI.
 
 ## Consequences
 
