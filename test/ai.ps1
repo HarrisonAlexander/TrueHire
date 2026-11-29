@@ -337,6 +337,120 @@ Check 'testing a CLI that is not installed says so' {
     Expect ($r.Status -eq 'error' -and $r.Error -match 'not installed') $r.Error
 }
 
+# ==== What each Engine is sent (pins the per-Engine details) ==================
+Write-Host ''
+Write-Host '-- Per-Engine details --'
+
+Check 'each API Engine gets its own auth headers' {
+    $a = _AiHeaders 'anthropic' 'K1'; $o = _AiHeaders 'openai' 'K2'; $r = _AiHeaders 'openrouter' 'K3'
+    $got = '{0}|{1}|{2}' -f (($a.Keys | Sort-Object | ForEach-Object { "$_=$($a[$_])" }) -join ','),
+        (($o.Keys | Sort-Object | ForEach-Object { "$_=$($o[$_])" }) -join ','), (($r.Keys | Sort-Object | ForEach-Object { "$_=$($r[$_])" }) -join ',')
+    Expect ($got -eq 'anthropic-version=2023-06-01,x-api-key=K1|Authorization=Bearer K2|Authorization=Bearer K3,X-Title=TrueHire') $got
+}
+
+Check 'default models: Anthropic and OpenAI have one; the CLIs and OpenRouter do not' {
+    $m = (Get-AiConfig ([pscustomobject]@{})).Models
+    $got = ('claude_code', 'codex', 'anthropic', 'openai', 'openrouter' | ForEach-Object { "$_=$($m[$_])" }) -join ','
+    Expect ($got -eq 'claude_code=,codex=,anthropic=claude-opus-5-5,openai=gpt-5,openrouter=') $got
+}
+
+Check 'each API Engine gets its own request body' {
+    $last = { Invoke-RestMethod "$($Script:AiTestBaseUrl)/fake/last" }
+    [void](Run 'anthropic' 'hi' 'm1'); $a = & $last
+    [void](Run 'openai' 'hi' 'm1'); $o = & $last
+    [void](Run 'openrouter' 'hi' 'm1'); $r = & $last
+    $ok = $a.system -eq 'You write interview questions.' -and $a.max_tokens -eq 8192 -and $a.stream -and @($a.messages).Count -eq 1 -and
+          @($o.messages)[0].role -eq 'system' -and $o.stream_options.include_usage -and -not $o.PSObject.Properties['usage'] -and
+          @($r.messages)[0].role -eq 'system' -and $r.usage.include -eq $true
+    Expect $ok ("anthropic={0} | openai={1} | openrouter={2}" -f ($a | ConvertTo-Json -Compress -Depth 5), ($o | ConvertTo-Json -Compress -Depth 5), ($r | ConvertTo-Json -Compress -Depth 5))
+}
+
+$argvOut = Join-Path $tmpData 'argv.json'
+function Get-CliCall([string]$Engine, [string]$Mode = 'turn', [string]$Model = '') {
+    $savedC = $S.ai.claudePath; $savedX = $S.ai.codexPath
+    _SetProp $S.ai 'claudePath' (Join-Path $fx 'fake-argv.ps1'); _SetProp $S.ai 'codexPath' (Join-Path $fx 'fake-argv.ps1')
+    $env:TRUEHIRE_FAKE_ARGV_OUT = $argvOut
+    try {
+        if (Test-Path $argvOut) { Remove-Item $argvOut -Force }
+        $r = Wait-AiTurn (Start-AiTurn -Request (New-AiTurnRequest -Settings $S -Engine $Engine -Prompt 'PROMPT' -System 'SYS' -Model $Model -Mode $Mode))
+        $call = [IO.File]::ReadAllText($argvOut) | ConvertFrom-Json
+        @{ Result = $r; Args = (@($call.args) | ForEach-Object { if ($_ -eq '') { '<empty>' } else { $_ } }) -join ' '; Stdin = [string]$call.stdin }
+    } finally {
+        Remove-Item Env:\TRUEHIRE_FAKE_ARGV_OUT -ErrorAction SilentlyContinue
+        _SetProp $S.ai 'claudePath' $savedC; _SetProp $S.ai 'codexPath' $savedX
+    }
+}
+
+Check 'Claude Code is started with no tools, no MCP, no transcript, the system prompt and the model' {
+    $c = Get-CliCall 'claude_code' -Model 'm-x'
+    $want = '-p --output-format stream-json --verbose --include-partial-messages --no-session-persistence --strict-mcp-config --tools <empty> --append-system-prompt SYS --model m-x'
+    Expect ($c.Args -eq $want -and $c.Stdin -eq 'PROMPT' -and $c.Result.Status -eq 'ok') ("args='{0}' stdin='{1}'" -f $c.Args, $c.Stdin)
+}
+
+Check 'Codex is started read-only with no shell, the model, and the system prompt in front of the prompt' {
+    $c = Get-CliCall 'codex' -Model 'm-y'
+    $want = 'exec --ephemeral --json --skip-git-repo-check --ignore-user-config -c sandbox_mode="read-only" -c approval_policy="never" --disable shell_tool --disable unified_exec -m m-y'
+    Expect ($c.Args -eq $want -and $c.Stdin -eq "SYS`n`nPROMPT" -and $c.Result.Status -eq 'ok') ("args='{0}' stdin='{1}'" -f $c.Args, $c.Stdin)
+}
+
+Check 'with no model set, neither CLI is passed a model' {
+    $a = Get-CliCall 'claude_code'; $b = Get-CliCall 'codex'
+    Expect ($a.Args -notmatch '--model' -and $b.Args -notmatch ' -m ') ("'{0}' / '{1}'" -f $a.Args, $b.Args)
+}
+
+Check 'the sign-in checks run each CLI''s own status command' {
+    $a = Get-CliCall 'claude_code' -Mode 'test'; $b = Get-CliCall 'codex' -Mode 'test'
+    Expect ($a.Args -eq 'auth status' -and $a.Result.Text -eq 'Claude Code is signed in.' -and
+            $b.Args -eq 'login status' -and $b.Result.Text -eq 'Codex is signed in with an API key (billed per token).') ("'{0}' '{1}' / '{2}' '{3}'" -f $a.Args, $a.Result.Text, $b.Args, $b.Result.Text)
+}
+
+Check 'the Codex sign-in check reports a ChatGPT sign-in' {
+    $savedX = $S.ai.codexPath; _SetProp $S.ai 'codexPath' (Join-Path $fx 'fake-codex.ps1')
+    try { $r = Run 'codex' '' -Mode 'test' } finally { _SetProp $S.ai 'codexPath' $savedX }
+    Expect ($r.Status -eq 'ok' -and $r.Text -eq 'Codex: Logged in using ChatGPT.') ("{0} '{1}'" -f $r.Status, $r.Text)
+}
+
+Check 'a CLI that is not signed in gets its own fix-it message' {
+    $bad = Join-Path $tmpData 'not-signed-in.ps1'; [IO.File]::WriteAllText($bad, 'exit 1')
+    $savedC = $S.ai.claudePath; $savedX = $S.ai.codexPath
+    _SetProp $S.ai 'claudePath' $bad; _SetProp $S.ai 'codexPath' $bad
+    try { $a = Run 'claude_code' '' -Mode 'test'; $b = Run 'codex' '' -Mode 'test' }
+    finally { _SetProp $S.ai 'claudePath' $savedC; _SetProp $S.ai 'codexPath' $savedX }
+    Expect ($a.Error -match 'Run "claude" once' -and $b.Error -match 'Run "codex login" once') ("'{0}' / '{1}'" -f $a.Error, $b.Error)
+}
+
+Check 'CLIs are found on PATH (a real exe first, else the exe an npm shim launches) and in their usual install folders' {
+    $saved = @{ PATH = $env:PATH; APPDATA = $env:APPDATA; USERPROFILE = $env:USERPROFILE }
+    $box = Join-Path $tmpData 'clibox'
+    function Touch([string]$p) { New-Item -ItemType Directory -Force -Path (Split-Path $p) | Out-Null; [IO.File]::WriteAllText($p, '') ; $p }
+    $codexVendor = 'node_modules\@openai\codex\node_modules\@openai\codex-win32-x64\vendor\x86_64-pc-windows-msvc\bin\codex.exe'
+    try {
+        $env:APPDATA = Join-Path $box 'appdata'; $env:USERPROFILE = Join-Path $box 'home'
+        # 1) nothing anywhere
+        $env:PATH = Join-Path $box 'empty'; New-Item -ItemType Directory -Force $env:PATH | Out-Null
+        $none = '{0}|{1}' -f (Find-AiCli 'claude_code'), (Find-AiCli 'codex')
+        # 2) usual install folders
+        $homeClaude = Touch (Join-Path $env:USERPROFILE '.local\bin\claude.exe')
+        $npmCodex = Touch (Join-Path $env:APPDATA "npm\$codexVendor")
+        $known = '{0}|{1}' -f (Find-AiCli 'claude_code'), (Find-AiCli 'codex')
+        # 3) npm shims on PATH
+        $shimDir = Join-Path $box 'shims'
+        $shimClaude = Touch (Join-Path $shimDir 'node_modules\@anthropic-ai\claude-code\bin\claude.exe')
+        [IO.File]::WriteAllText((Join-Path $shimDir 'claude.cmd'), "@ECHO off`r`n""%dp0%\node_modules\@anthropic-ai\claude-code\bin\claude.exe"" %*`r`n")
+        [IO.File]::WriteAllText((Join-Path $shimDir 'codex.cmd'), "@ECHO off`r`nnode ""%dp0%\node_modules\@openai\codex\bin\codex.js"" %*`r`n")
+        $shimCodex = Touch (Join-Path $shimDir $codexVendor)
+        $env:PATH = $shimDir
+        $shims = '{0}|{1}' -f (Find-AiCli 'claude_code'), (Find-AiCli 'codex')
+        # 4) a real exe on PATH wins
+        $exeDir = Join-Path $box 'exe'
+        $exeClaude = Touch (Join-Path $exeDir 'claude.exe'); $exeCodex = Touch (Join-Path $exeDir 'codex.exe')
+        $env:PATH = "$exeDir;$shimDir"
+        $exes = '{0}|{1}' -f (Find-AiCli 'claude_code'), (Find-AiCli 'codex')
+    } finally { $env:PATH = $saved.PATH; $env:APPDATA = $saved.APPDATA; $env:USERPROFILE = $saved.USERPROFILE }
+    $ok = $none -eq '|' -and $known -eq "$homeClaude|$npmCodex" -and $shims -eq "$shimClaude|$shimCodex" -and $exes -eq "$exeClaude|$exeCodex"
+    Expect $ok ("none='{0}' known='{1}' shims='{2}' exes='{3}'" -f $none, $known, $shims, $exes)
+}
+
 # ==== Settings dialog, driven headlessly ======================================
 Write-Host ''
 Write-Host '-- Settings dialog --'
