@@ -249,6 +249,23 @@ Check 'Stop-AiTurn cancels a running API turn' {
     Expect ($r.Status -eq 'cancelled' -and $sw.Elapsed.TotalSeconds -lt 3) ("{0} after {1:0.0}s" -f $r.Status, $sw.Elapsed.TotalSeconds)
 }
 
+Check 'cancelled and timed-out turns release their runspaces' {
+    $base = @(Get-Runspace).Count
+    for ($i = 0; $i -lt 3; $i++) {
+        $job = Start-AiTurn -Request (New-AiTurnRequest -Settings $S -Engine 'claude_code' -Prompt 'be slow')
+        $sw = [Diagnostics.Stopwatch]::StartNew()
+        while (-not $job.State.Handle -and $sw.Elapsed.TotalSeconds -lt 15) { Start-Sleep -Milliseconds 100 }
+        Stop-AiTurn $job
+        [void](Wait-AiTurn $job)
+        $t = Start-AiTurn -Request (New-AiTurnRequest -Settings $S -Engine 'anthropic' -Prompt 'x' -Model 'gen-slow') -TimeoutSec 1
+        [void](Wait-AiTurn $t)
+    }
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    while (@(Get-Runspace).Count -gt $base -and $sw.Elapsed.TotalSeconds -lt 15) { Start-Sleep -Milliseconds 200 }
+    $now = @(Get-Runspace).Count
+    Expect ($now -le $base) ("runspaces before={0} after={1}" -f $base, $now)
+}
+
 Check 'OnComplete fires once, on the UI (dispatcher) thread, while that thread stays free' {
     $seen = @{ Count = 0; Thread = $null; Status = $null; Ticks = 0 }
     $uiThread = [Threading.Thread]::CurrentThread.ManagedThreadId

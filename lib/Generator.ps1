@@ -372,10 +372,12 @@ function Step-QuestionGeneration {
     $timeoutMsg = "The AI did not finish within $limit seconds, so the generation was stopped. Nothing was saved. Try again, or pick another engine in Settings."
     if ($Gen.Cancelled) {
         Stop-AiTurn $Gen.Job
+        [void](Get-AiTurnResult $Gen.Job)   # reports at once and frees the turn's runspace
         return _FinishGeneration $Gen 'cancelled' 'Cancelled.'
     }
     if ($Gen.Clock.Elapsed.TotalSeconds -ge $limit) {
         Stop-AiTurn $Gen.Job
+        [void](Get-AiTurnResult $Gen.Job)
         return _FinishGeneration $Gen 'timeout' $timeoutMsg
     }
     $r = Get-AiTurnResult $Gen.Job

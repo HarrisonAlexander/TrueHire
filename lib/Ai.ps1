@@ -165,7 +165,7 @@ catch { @{ ok = $false; error = [string]$_.Exception.Message } }
     $job = [pscustomobject]@{
         Engine = $Request.Engine; PowerShell = $ps; Runspace = $rs; Async = $null; State = $state
         Clock = [Diagnostics.Stopwatch]::StartNew(); TimeoutSec = $TimeoutSec
-        Result = $null; OnComplete = $OnComplete; Context = $Context; Timer = $null; Delivered = $false
+        Result = $null; OnComplete = $OnComplete; Context = $Context; Timer = $null; Delivered = $false; Released = $false
     }
     $job.Async = $ps.BeginInvoke()
     if ($OnComplete) {
@@ -205,12 +205,41 @@ function _AiFinish {
     $Job.Result
 }
 
+function _AiReleaseJob {
+    <#
+    Frees a stopped turn's PowerShell and runspace without blocking the UI
+    thread: a thread-pool work item waits for the pipeline to stop (the CLI
+    was killed / the HTTP request aborted by Stop-AiTurn), then disposes both.
+    A PowerShell callback cannot do this - it would run on a thread with no
+    runspace - so the work item is a tiny compiled helper. Safe to call twice.
+    #>
+    param([Parameter(Mandatory)]$Job)
+    if ($Job.Released) { return }
+    $Job.Released = $true
+    if (-not ('TrueHire.AiRunspaceReaper' -as [type])) {
+        Add-Type -TypeDefinition @'
+namespace TrueHire {
+    public static class AiRunspaceReaper {
+        public static void Release(System.Management.Automation.PowerShell ps, System.Management.Automation.Runspaces.Runspace rs) {
+            System.Threading.ThreadPool.QueueUserWorkItem(delegate {
+                try { ps.Stop(); } catch { }
+                try { ps.Dispose(); } catch { }
+                try { rs.Dispose(); } catch { }
+            });
+        }
+    }
+}
+'@
+    }
+    [TrueHire.AiRunspaceReaper]::Release($Job.PowerShell, $Job.Runspace)
+}
+
 function Get-AiTurnResult {
     <#
     Non-blocking. $null while the turn is running; otherwise its result.
     Enforces the deadline: past TimeoutSec the turn is stopped and reported
     as 'timeout'. A cancelled or timed-out turn reports at once; its runspace
-    is told to stop and is cleaned up in the background.
+    is stopped and disposed in the background (_AiReleaseJob).
     #>
     param([Parameter(Mandatory)]$Job)
     if ($Job.Result) { return $Job.Result }
@@ -221,7 +250,7 @@ function Get-AiTurnResult {
             Stop-AiTurn $Job
         }
         if (-not $st.Cancel) { return $null }
-        try { [void]$Job.PowerShell.BeginStop($null, $null) } catch {}
+        _AiReleaseJob $Job
         if ($st.TimedOut) {
             return _AiFinish $Job 'timeout' -ErrorText ("The AI did not answer within {0} seconds, so the request was stopped. Try again, or pick another engine in Settings > AI." -f $Job.TimeoutSec)
         }
@@ -230,6 +259,7 @@ function Get-AiTurnResult {
     $out = $null
     try { $out = @($Job.PowerShell.EndInvoke($Job.Async)) | Select-Object -Last 1 } catch { $out = @{ ok = $false; error = $_.Exception.Message } }
     try { $Job.PowerShell.Dispose(); $Job.Runspace.Dispose() } catch {}
+    $Job.Released = $true
     if ($st.TimedOut) { return _AiFinish $Job 'timeout' -ErrorText ("The AI did not answer within {0} seconds, so the request was stopped." -f $Job.TimeoutSec) }
     if ($st.Cancel)   { return _AiFinish $Job 'cancelled' -ErrorText 'Cancelled.' }
     if ($out -and $out.ok) { return _AiFinish $Job 'ok' -Text ([string]$out.value.text) -Value $out.value }

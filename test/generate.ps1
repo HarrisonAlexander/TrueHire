@@ -204,6 +204,24 @@ Check 'Cancel stops a running generation' {
     Expect ($r.Status -eq 'cancelled' -and $sw.Elapsed.TotalSeconds -lt 3 -and @($r.Suggestions).Count -eq 0) ("{0} after {1:0.0}s" -f $r.Status, $sw.Elapsed.TotalSeconds)
 }
 
+Check 'cancelled and timed-out generations release their runspaces' {
+    # The fake Claude Code CLI (its own process per turn), so the shared fake HTTP server stays free.
+    _SetProp $data.Settings.ai 'claudePath' (Join-Path $fx 'fake-claude.ps1')
+    $base = @(Get-Runspace).Count
+    for ($i = 0; $i -lt 3; $i++) {
+        $g = Start-QuestionGeneration -Data $data -CategoryId 'Problem_Solving' -Count 2 -Engine 'claude_code' -Model 'slow-model'
+        Start-Sleep -Milliseconds 300
+        Stop-QuestionGeneration $g
+        [void](Wait-QuestionGeneration $g)
+        $g = Start-QuestionGeneration -Data $data -CategoryId 'Problem_Solving' -Count 2 -Engine 'claude_code' -Model 'slow-model' -TimeoutSec 1
+        [void](Wait-QuestionGeneration $g)
+    }
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    while (@(Get-Runspace).Count -gt $base -and $sw.Elapsed.TotalSeconds -lt 15) { Start-Sleep -Milliseconds 200 }
+    $now = @(Get-Runspace).Count
+    Expect ($now -le $base) ("runspaces before={0} after={1}" -f $base, $now)
+}
+
 Check 'OnComplete fires once on the UI thread while the window stays free' {
     $seen = @{ Count = 0; Status = $null; Ticks = 0; Ctx = $null }
     $g = Start-QuestionGeneration -Data $data -CategoryId 'Problem_Solving' -Count 2 -Model 'gen-bad-once' -Context $seen -OnComplete {
