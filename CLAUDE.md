@@ -17,6 +17,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\test\smoke.ps1
 
 # AI layer (Engines, keys, background turns, Settings dialog) against fakes only
 powershell -NoProfile -ExecutionPolicy Bypass -File .\test\ai.ps1
+
+# Generate with AI (prompt, reply checks, retry, deadline, cancel, review dialog) against fakes only
+powershell -NoProfile -ExecutionPolicy Bypass -File .\test\generate.ps1
 ```
 
 Run `smoke.ps1` after any view or library change. There is no build step for the
@@ -38,6 +41,9 @@ lib/Helpers.ps1      WPF builders (pills, avatars, charts), Get-CandidateScore,
 lib/HtmlOutput.ps1   printable HTML (handout, rating sheets)
 lib/ReportExcel.ps1  optional ImportExcel-backed Analytics export
 lib/Export.ps1       .truehire.zip export/import bundle
+lib/Generator.ps1    Generate with AI: prompt, reply validation, one retry,
+                     one 120 s deadline (turns run via lib/Ai.ps1)
+views/GenerateQuestions.ps1  the Generate with AI review dialog
 views/Shell.ps1      main window + Show-View tab router (clears ContentHost,
                      calls the matching Show-*View)
 views/*.ps1          one $Script:XxxXaml here-string + one Show-XxxView per tab

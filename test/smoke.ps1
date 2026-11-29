@@ -23,6 +23,7 @@ Add-Type -AssemblyName System.Xaml
 . (Join-Path $root 'lib\ReportExcel.ps1')
 . (Join-Path $root 'lib\Secrets.ps1')
 . (Join-Path $root 'lib\Ai.ps1')
+. (Join-Path $root 'lib\Generator.ps1')
 . (Join-Path $root 'views\Shell.ps1')
 . (Join-Path $root 'views\Dashboard.ps1')
 . (Join-Path $root 'views\JobReqs.ps1')
@@ -31,6 +32,7 @@ Add-Type -AssemblyName System.Xaml
 . (Join-Path $root 'views\Analytics.ps1')
 . (Join-Path $root 'views\QuestionLibrary.ps1')
 . (Join-Path $root 'views\Settings.ps1')
+. (Join-Path $root 'views\GenerateQuestions.ps1')
 
 Initialize-TrueHireApp
 $Script:ShellData = Load-TrueHireData
@@ -118,6 +120,7 @@ $dialogs = @(
     'PickJobForKitXaml'       # views\InterviewKits.ps1
     'FullExportXaml'           # views\JobReqs.ps1
     'SettingsXaml'            # views\Settings.ps1
+    'GenerateXaml'            # views\GenerateQuestions.ps1
 )
 foreach ($name in $dialogs) {
     $xaml = Get-Variable -Scope Script -Name $name -ErrorAction SilentlyContinue
@@ -151,6 +154,41 @@ try {
 } catch {
     Write-Host ('FAIL Settings dialog threw: ' + $_.Exception.Message) -ForegroundColor Red
 }
+
+# ---- Generate with AI review dialog (views\GenerateQuestions.ps1) ----
+# Builds headlessly from a Kit and from the Question Library, with one fake
+# Suggestion card. No AI call: the full checks (fake Engine) live in test\generate.ps1.
+try {
+    $genData = $Script:ShellData
+    $genKit = @($genData.Kits) | Select-Object -First 1
+    $genFromKit = New-GenerateWindow -Data $genData -CategoryId 'Problem_Solving' -KitId $(if ($genKit) { $genKit.id } else { '' })
+    $genFromLib = New-GenerateWindow -Data $genData
+    $genCard = _GenAddCard $genFromLib.Ui @{ id = 'sg-0000abcd'; category_id = 'Problem_Solving'; category_name = 'Problem Solving'
+        probe = 'Tell me about a time.'; guide = 'Did the candidate...? Was there...?'; flags = @(@{ kind = 'test'; reason = 'flag line renders' }) }
+    $genOk = (@($genFromLib.Ui.CountBox.Items).Count -eq 10) -and (@($genFromLib.Ui.Category.Items).Count -gt 0) -and
+             $genFromLib.Ui.AddToKit.Visibility -eq 'Collapsed' -and $genCard.Probe.Text -eq 'Tell me about a time.' -and
+             $genCard.Flags.Visibility -eq 'Visible' -and $genFromLib.Ui.List.Children.Count -eq 1 -and
+             ((-not $genKit) -or ($genFromKit.Ui.AddToKit.Visibility -eq 'Visible'))
+    if ($genOk) { Write-Host 'OK   Generate with AI review dialog builds (from a Kit and from the Library) with a Suggestion card and its flag line' }
+    else { Write-Host 'FAIL Generate with AI review dialog did not build as expected' -ForegroundColor Red }
+    $genFromKit.Window.Close(); $genFromLib.Window.Close()
+} catch {
+    Write-Host ('FAIL Generate with AI review dialog threw: ' + $_.Exception.Message) -ForegroundColor Red
+}
+
+# "Generate with AI" sits on each Catalog Category header in the Kit editor (Grid child [2]).
+$genHdr = _BuildCategorySectionHeader ([pscustomobject]@{ id = 'Problem_Solving'; questions = @() }) 1 0 1
+$genBtn = $genHdr.Child.Children[2]
+if ($genBtn -is [System.Windows.Controls.Button] -and [string]$genBtn.Content -eq 'Generate with AI' -and [string]$genBtn.Tag -eq 'Problem_Solving') {
+    Write-Host 'OK   Kit editor Category header has a Generate with AI button'
+} else {
+    Write-Host 'FAIL Kit editor Category header has no Generate with AI button' -ForegroundColor Red
+}
+$genLibHost = New-Object System.Windows.Controls.Grid
+Show-QuestionLibraryView -Container $genLibHost
+$genLibBtn = $genLibHost.Children[0].FindName('LibGenerate')
+if ($genLibBtn -and [string]$genLibBtn.Content -eq 'Generate with AI') { Write-Host 'OK   Question Library has a Generate with AI button' }
+else { Write-Host 'FAIL Question Library has no Generate with AI button' -ForegroundColor Red }
 
 # ---- Global UI scale (lib/Theme.ps1 -> ConvertTo-Window / Set-WindowUiScale) ----
 # The shell was just built through ConvertTo-Window, which scales every window.

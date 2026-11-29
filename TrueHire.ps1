@@ -57,6 +57,7 @@ public static extern int SetCurrentProcessExplicitAppUserModelID(
 . (Join-Path $Script:RootDir 'lib\ReportExcel.ps1')
 . (Join-Path $Script:RootDir 'lib\Secrets.ps1')
 . (Join-Path $Script:RootDir 'lib\Ai.ps1')
+. (Join-Path $Script:RootDir 'lib\Generator.ps1')
 . (Join-Path $Script:RootDir 'views\Shell.ps1')
 . (Join-Path $Script:RootDir 'views\Dashboard.ps1')
 . (Join-Path $Script:RootDir 'views\JobReqs.ps1')
@@ -65,6 +66,7 @@ public static extern int SetCurrentProcessExplicitAppUserModelID(
 . (Join-Path $Script:RootDir 'views\Analytics.ps1')
 . (Join-Path $Script:RootDir 'views\QuestionLibrary.ps1')
 . (Join-Path $Script:RootDir 'views\Settings.ps1')
+. (Join-Path $Script:RootDir 'views\GenerateQuestions.ps1')
 
 # ---------- Boot ----------
 Initialize-TrueHireApp

@@ -65,7 +65,18 @@ $Script:QuestionLibraryXaml = @'
       <RowDefinition Height="Auto"/>
       <RowDefinition Height="*"/>
     </Grid.RowDefinitions>
-    <TextBlock x:Name="LibPaneTitle" Grid.Row="0" Style="{StaticResource H2}" Text=""/>
+    <Grid Grid.Row="0">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*"/>
+        <ColumnDefinition Width="Auto"/>
+      </Grid.ColumnDefinitions>
+      <TextBlock x:Name="LibPaneTitle" Grid.Column="0" Style="{StaticResource H2}" Text="" VerticalAlignment="Center"/>
+      <!-- Opens the review dialog (views\GenerateQuestions.ps1); accepted
+           Suggestions become Authored Questions listed here. -->
+      <Button x:Name="LibGenerate" Grid.Column="1" Content="Generate with AI" Style="{StaticResource BlueBtn}"
+              VerticalAlignment="Center"
+              ToolTip="Draft new questions with AI, review them, and save the ones you accept as authored questions"/>
+    </Grid>
     <TextBlock x:Name="LibPaneDesc"  Grid.Row="1" Style="{StaticResource Body}"
                Margin="0,4,0,0" TextWrapping="Wrap" Text="" Foreground="{StaticResource TextMuted}"/>
     <TextBlock x:Name="LibPaneCount" Grid.Row="2" Style="{StaticResource Caption}"
@@ -528,6 +539,13 @@ function Show-QuestionLibraryView {
         if ($content -and $content.Children.Count -gt 0) {
             _Library-Refresh -Root $content.Children[0]
         }
+    })
+
+    # Generate with AI: preset to the selected Category (if any); the dialog
+    # lets the manager change it. Pattern (b) handler, no GetNewClosure.
+    $root.FindName('LibGenerate').Add_Click({
+        param($sender, $eventArgs)
+        Show-GenerateDialog -CategoryId ([string]$Script:LibrarySelectedCategoryId)
     })
 
     _Library-Refresh -Root $root

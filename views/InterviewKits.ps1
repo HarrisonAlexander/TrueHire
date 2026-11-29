@@ -302,6 +302,30 @@ function _BuildCategorySectionHeader {
 
     [void]$g.Children.Add($acts)
 
+    # "Generate with AI" (views\GenerateQuestions.ps1): Grid child [2], in a
+    # middle column left of the arrows. Only on Catalog Categories - Authored
+    # Questions belong to a Catalog Category, so a kit-local custom Category
+    # has no button. The Category id rides on .Tag; the Kit is the current one.
+    if (Get-GenerateCategory $Script:ShellData ([string]$Cat.id)) {
+        $cGen = New-Object System.Windows.Controls.ColumnDefinition; $cGen.Width = 'Auto'
+        $g.ColumnDefinitions.Insert(1, $cGen)
+        [System.Windows.Controls.Grid]::SetColumn($acts, 2)
+        $gen = New-Object System.Windows.Controls.Button
+        $gen.Content = 'Generate with AI'
+        $gen.Style = $Script:Shell.FindResource('LinkBtn')
+        $gen.Margin = '0,0,12,0'
+        $gen.VerticalAlignment = 'Center'
+        $gen.ToolTip = 'Draft new questions for this category with AI, review them, and add the ones you accept to this kit'
+        $gen.Tag = [string]$Cat.id
+        $gen.Add_Click({
+            param($sender, $eventArgs)
+            if (-not $Script:CurrentKitId) { return }
+            Show-GenerateDialog -CategoryId ([string]$sender.Tag) -KitId $Script:CurrentKitId
+        })
+        [System.Windows.Controls.Grid]::SetColumn($gen, 1)
+        [void]$g.Children.Add($gen)
+    }
+
     $b.Child = $g
     return $b
 }
