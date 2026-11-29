@@ -4,10 +4,10 @@
 
 **Blocked by:** 03, 04, 05
 
-**Status:** ready-for-human
+**Status:** resolved
 
 - [x] One manual run against the real Anthropic API: generate Suggestions for a Category, edit one, accept it, reject another, and see the accepted one in v1's Build from Catalog and add it to a Kit; the outcome is recorded in this ticket's Comments
-- [ ] A case-insensitive search of the branch, including file names, finds no trace of the pre-rebrand product name (the maintainer has it; it must not be written into the repo, even as a search term)
+- [x] A case-insensitive search of the branch, including file names, finds no trace of the pre-rebrand product name (the maintainer has it; it must not be written into the repo, even as a search term)
 - [x] The developer docs gain the v2 rules: one writer per file, AI never judges Candidates (linking ADRs 0001 and 0002), where v2 and its data live, and how to run v2's tests
 - [x] The README mentions v2 as an optional AI companion without changing v1's quick start
 - [x] The v2 Pester suite and v1's smoke test both pass
@@ -27,3 +27,7 @@ Run on `v2-webapp-ai` at `891a577` against temporary copies of the sample v1 dat
 - **Caveat:** the v1 step ran headless, calling the same functions the Build from Catalog dialog calls. Nobody clicked through the WPF window.
 
 What's left is the old-name search. Only the maintainer can run it, because the name must not be written into the repo.
+
+### 2026-11-28: old-name search
+
+The maintainer ran the case-insensitive search of the branch, including file names, and found no trace of the pre-rebrand product name. Ticket closed.
