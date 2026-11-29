@@ -1,6 +1,6 @@
 # 01: AI Engines and their Settings
 
-**What to build:** The layer v1 uses to call an AI, plus a place in Settings to configure it, in the app's existing look. Port the engine code from `archive/v2-webapp-ai:v2/app/core/Ai.ps1` into a new `lib/` file. There are five Engines: the Claude Code CLI, the Codex CLI, and API keys for Anthropic, OpenAI and OpenRouter. A turn runs in a background runspace, so the WPF window never freezes. It stops at 120 seconds, can be cancelled, and returns its result to the dispatcher. See ADR 0002.
+**What to build:** The layer v1 uses to call an AI, plus a place in Settings to configure it, in the app's existing look. Port the engine code from `v2/app/core/Ai.ps1` in the prior-art folder (see the spec) into a new `lib/` file. There are five Engines: the Claude Code CLI, the Codex CLI, and API keys for Anthropic, OpenAI and OpenRouter. A turn runs in a background runspace, so the WPF window never freezes. It stops at 120 seconds, can be cancelled, and returns its result to the dispatcher. See ADR 0002.
 
 **Blocked by:** None (can start immediately)
 
