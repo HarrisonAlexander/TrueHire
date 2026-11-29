@@ -24,6 +24,7 @@ Public surface:
   Get-FullExportRange / Test-JobInDateWindow - date-window filter
   Get-FullExportDefaultFilename - SaveFileDialog name
   Get-BundleSchema - peek manifest.bundleSchema to route per-job vs full
+  Get-WindowsPowerShellModulePath - PSModulePath without PowerShell 7's folders
 
 Depends on Data.ps1 (Get-JobById, Get-KitForJob, Get-CandidatesFor,
 _HasProp, _MigrateCandidate, Sync-CandidateLegacyRatings, Save-Settings).
@@ -31,6 +32,22 @@ _HasProp, _MigrateCandidate, Sync-CandidateLegacyRatings, Save-Settings).
 
 $Script:BundleSchema = 'truehire.jobreq-export/1'
 $Script:FullBundleSchema = 'truehire.fullexport/1'
+
+function Get-WindowsPowerShellModulePath {
+    <#
+    $Path (a PSModulePath) without PowerShell 7's module folders, with Windows
+    PowerShell's own $PSHOME\Modules kept. Started from a PowerShell 7 window,
+    TrueHire inherits pwsh's PSModulePath, and Expand-Archive then autoloads
+    pwsh's Microsoft.PowerShell.Archive, which calls a ZipFile overload .NET
+    Framework lacks ("Cannot find an overload for ExtractToDirectory"), so every
+    import fails. TrueHire.ps1 applies this before any module loads.
+    #>
+    param([string]$Path)
+    $own = Join-Path $PSHOME 'Modules'
+    $keep = @(([string]$Path) -split ';' | Where-Object { $_ -and $_ -notmatch '\\PowerShell\\(\d[^\\]*\\)?Modules\\?$' })
+    if (-not ($keep | Where-Object { $_.TrimEnd('\') -eq $own })) { $keep += $own }
+    ($keep | Select-Object -Unique) -join ';'
+}
 
 function Get-JobReqExportDefaultFilename {
     <#

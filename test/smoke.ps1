@@ -411,6 +411,45 @@ try {
     if (Test-Path -LiteralPath $tmpFull) { Remove-Item -LiteralPath $tmpFull -Force -ErrorAction SilentlyContinue }
 }
 
+# Started from a PowerShell 7 window, the app inherits pwsh's module folders, and
+# pwsh's Archive module cannot unzip under Windows PowerShell.
+$pwshMods = @('C:\Users\x\Documents\PowerShell\Modules', 'C:\Program Files\PowerShell\Modules', 'c:\program files\powershell\7\Modules\', 'C:\Program Files\PowerShell\7-preview\Modules')
+$winMods  = @('M:\app\Modules', 'C:\Users\x\Documents\WindowsPowerShell\Modules', 'C:\Program Files\WindowsPowerShell\Modules')
+$cleaned  = @((Get-WindowsPowerShellModulePath (($winMods[0], $pwshMods[0], $pwshMods[1], $winMods[1], $pwshMods[2], $pwshMods[3], $winMods[2]) -join ';')) -split ';')
+$wantMods = $winMods + (Join-Path $PSHOME 'Modules')
+if (($cleaned -join '|') -eq ($wantMods -join '|')) {
+    Write-Host '  OK   PowerShell 7 module folders are dropped from PSModulePath, Windows PowerShell ones kept in order'
+} else {
+    Write-Host ('  FAIL module path cleaned to {0}' -f ($cleaned -join ';')) -ForegroundColor Red
+}
+$pwsh7Mods = Join-Path $env:ProgramFiles 'PowerShell\7\Modules'
+if (Test-Path -LiteralPath (Join-Path $pwsh7Mods 'Microsoft.PowerShell.Archive')) {
+    $demoZip = Join-Path $root 'data\demo-full.truehire.zip'
+    $probe = {
+        param([string]$ExportLib, [string]$Zip, [string]$Repair)
+        . $ExportLib
+        if ($Repair -eq '1') { $env:PSModulePath = Get-WindowsPowerShellModulePath $env:PSModulePath }
+        $dest = Join-Path $env:TEMP ('smoke-unzip-' + [guid]::NewGuid().ToString('N'))
+        try { Expand-Archive -LiteralPath $Zip -DestinationPath $dest -Force; 'unzipped' }
+        catch { 'failed: ' + $_.Exception.Message }
+        finally { if (Test-Path -LiteralPath $dest) { Remove-Item -LiteralPath $dest -Recurse -Force -ErrorAction SilentlyContinue } }
+    }
+    $savedMods = $env:PSModulePath
+    try {
+        $env:PSModulePath = "$pwsh7Mods;$savedMods"   # inherited by the child Windows PowerShell
+        $outs = foreach ($r in '0', '1') {
+            (& powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "& { $probe } '$(Join-Path $root 'lib\Export.ps1')' '$demoZip' '$r'") -join ' '
+        }
+    } finally { $env:PSModulePath = $savedMods }
+    if ($outs[0] -like 'failed*' -and $outs[1] -eq 'unzipped') {
+        Write-Host '  OK   with pwsh 7 modules inherited, the import unzips after the module-path repair (and fails without it)'
+    } else {
+        Write-Host ('  FAIL inherited pwsh 7 modules: without repair "{0}", with repair "{1}"' -f $outs[0], $outs[1]) -ForegroundColor Red
+    }
+} else {
+    Write-Host '  OK   (skipped live unzip check: PowerShell 7 is not installed)'
+}
+
 # ============================================================
 # Weighted category scoring (lib/Helpers.ps1 - Get-CandidateScore)
 # ============================================================

@@ -198,8 +198,9 @@ They are configured in the **Settings** dialog (views/Settings.ps1), opened from
 the "Settings" link in the status bar next to "View log". The chosen Engine and
 per-Engine models live in `settings.json → ai` (`Get-AiConfig` / `Set-AiConfig`,
 persisted on Save). `Get-AiEngineStatus` is fast: it finds CLIs
-(`Find-AiCli`: saved path, PATH, npm shims, known locations) and checks for a
-saved key, but never starts a CLI or touches the network. The **Test** button
+(`Find-AiCli`: saved path, PATH, npm shims, known locations, and the global npm
+folder of every fnm-installed Node, newest first, since fnm puts CLIs on PATH
+only inside its own shells) and checks for a saved key, but never starts a CLI or touches the network. The **Test** button
 runs a `-Mode test` turn (CLI sign-in status / an authenticated API call) in the
 background. With no usable Engine, "Generate with AI" explains how to set one up
 and offers to open Settings (`Get-GenerateEngineProblem`).
@@ -320,6 +321,14 @@ These patterns look reasonable but bite under PowerShell 5.1 + WPF.
 
 7. **`Measure-Object -Property` fails on Hashtable collections**, and a candidate
    may lack `raterEntries` on older shapes. Use `foreach` + a counter.
+
+8. **A PowerShell 7 window can leak its modules into the app.** Launched from pwsh
+   through `cmd` (e.g. `Run-TrueHire.cmd`, or any launcher that passes the
+   environment on), Windows PowerShell inherits pwsh's `PSModulePath`, and the
+   first `Expand-Archive` autoloads pwsh's `Microsoft.PowerShell.Archive`, which
+   fails with "Cannot find an overload for ExtractToDirectory", so every Import
+   fails. `TrueHire.ps1` resets the path with `Get-WindowsPowerShellModulePath`
+   (lib/Export.ps1) before any module loads; keep that line ahead of the boot.
 
 ## Build & packaging
 

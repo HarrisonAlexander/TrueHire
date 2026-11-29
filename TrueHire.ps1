@@ -68,6 +68,10 @@ public static extern int SetCurrentProcessExplicitAppUserModelID(
 . (Join-Path $Script:RootDir 'views\Settings.ps1')
 . (Join-Path $Script:RootDir 'views\GenerateQuestions.ps1')
 
+# Before any module autoloads: drop PowerShell 7's module folders inherited from
+# a pwsh window (see Get-WindowsPowerShellModulePath), or Import fails to unzip.
+$env:PSModulePath = Get-WindowsPowerShellModulePath $env:PSModulePath
+
 # ---------- Boot ----------
 Initialize-TrueHireApp
 Write-TrueHireSessionBanner
