@@ -69,3 +69,15 @@ Describe 'Window host prerequisites' {
         $out | Should -Be '16'
     }
 }
+
+Describe 'Window host script' {
+    It 'declares its native helpers under the namespace it calls them by' {
+        # A scaffold rename once left "-Namespace Nw" beside [Th.WindowNative] calls: the host threw on start and the
+        # app silently fell back to the browser. The window tests inject a fake host, so check the real one's source.
+        $src = Get-Content (Join-Path $PSScriptRoot '..\app\window\Show-ThWindow.ps1') -Raw
+        $declared = [regex]::Match($src, 'Add-Type -Namespace (\w+) -Name WindowNative').Groups[1].Value
+        $declared | Should -Not -BeNullOrEmpty
+        $used = @([regex]::Matches($src, '\[(\w+)\.WindowNative\]') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
+        $used | Should -Be @($declared)
+    }
+}

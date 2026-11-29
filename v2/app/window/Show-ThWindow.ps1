@@ -14,7 +14,7 @@ function Open-ThBrowserFallback { Start-Process $Url }
 
 try {
     Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-    Add-Type -Namespace Nw -Name WindowNative -MemberDefinition @'
+    Add-Type -Namespace Th -Name WindowNative -MemberDefinition @'
 [DllImport("kernel32", SetLastError = true, CharSet = CharSet.Unicode)] public static extern IntPtr LoadLibrary(string path);
 [DllImport("user32")] public static extern bool SetProcessDpiAwarenessContext(IntPtr value);
 [DllImport("shell32", CharSet = CharSet.Unicode)] public static extern int SetCurrentProcessExplicitAppUserModelID(string id);

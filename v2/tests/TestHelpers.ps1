@@ -1,5 +1,5 @@
 # Helpers for tests that drive the real server over its HTTP API. Tests never call the app's functions directly; helpers
-# are named Verb-ThT* so they can't be mistaken for (or shadow) the app's Verb-Nw* functions.
+# are named Verb-ThT* so they can't be mistaken for (or shadow) the app's Verb-Th* functions.
 # Dot-source from BeforeAll:  . (Join-Path $PSScriptRoot 'TestHelpers.ps1')
 [Net.ServicePointManager]::DefaultConnectionLimit = 64
 [Net.ServicePointManager]::Expect100Continue = $false
