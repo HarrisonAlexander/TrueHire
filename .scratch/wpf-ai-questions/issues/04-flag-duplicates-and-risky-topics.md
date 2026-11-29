@@ -4,11 +4,11 @@
 
 **Blocked by:** 03
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] Flags are computed when Suggestions arrive and shown in the review dialog with a short reason, such as the matching Question or the topic hit, styled with the existing theme
-- [ ] The near-duplicate check compares against both the Catalog and the Authored Questions
-- [ ] The risky-topic check covers at least age, family or marital status, pregnancy, health or disability, religion, nationality or national origin, and race, without flagging ordinary phrases ("the health of the codebase", "a race against the deadline", "older systems")
-- [ ] A flagged Suggestion can still be edited, accepted or rejected
-- [ ] Both checks are deterministic and run locally, with no extra AI call
-- [ ] Tests cover an exact duplicate, a reworded near-duplicate, a distinct Question, each risky topic, the false-positive phrases, and a clean Question
+- [x] Flags are computed when Suggestions arrive and shown in the review dialog with a short reason, such as the matching Question or the topic hit, styled with the existing theme
+- [x] The near-duplicate check compares against both the Catalog and the Authored Questions
+- [x] The risky-topic check covers at least age, family or marital status, pregnancy, health or disability, religion, nationality or national origin, and race, without flagging ordinary phrases ("the health of the codebase", "a race against the deadline", "older systems")
+- [x] A flagged Suggestion can still be edited, accepted or rejected
+- [x] Both checks are deterministic and run locally, with no extra AI call
+- [x] Tests cover an exact duplicate, a reworded near-duplicate, a distinct Question, each risky topic, the false-positive phrases, and a clean Question
