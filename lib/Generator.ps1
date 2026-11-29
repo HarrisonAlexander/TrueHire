@@ -37,7 +37,7 @@ $Script:GenerateSystemPrompt = 'You write behavioral interview questions for a s
 
 function New-QuestionGenerationPrompt {
     param([Parameter(Mandatory)]$Category, [string]$JobTitle, [Parameter(Mandatory)][int]$Count)
-    $name = if ($Category.displayName) { [string]$Category.displayName } else { [string]$Category.name }
+    $name = Get-CatalogCategoryName $Category
     $plural = if ($Count -eq 1) { 'Question' } else { 'Questions' }
     $sb = New-Object System.Text.StringBuilder
     [void]$sb.AppendLine('You help a hiring manager write behavioral interview Questions for a structured interview.')
@@ -234,7 +234,7 @@ function Get-FlagComparisonQuestions {
     if ($catalog) {
         foreach ($c in @($catalog.categories)) {
             if (-not $c) { continue }
-            $name = if ($c.displayName) { [string]$c.displayName } else { [string]$c.name }
+            $name = Get-CatalogCategoryName $c
             $names[[string]$c.id] = $name
             foreach ($q in @($c.questions)) {
                 if ($q -and $q.probe -and -not (Test-IsAuthoredQuestion $q)) {
@@ -321,29 +321,7 @@ function Start-QuestionGeneration {
         Result = $null; Cancelled = $false; OnComplete = $OnComplete; Context = $Context; Timer = $null; Delivered = $false
     }
     $gen.Job = Start-AiTurn -Request $req -TimeoutSec $TimeoutSec
-    if ($OnComplete) {
-        $timer = New-Object System.Windows.Threading.DispatcherTimer
-        $timer.Interval = [TimeSpan]::FromMilliseconds(100)
-        $timer.Tag = $gen
-        # No .GetNewClosure() (CLAUDE.md gotcha 2): the generation rides on .Tag.
-        $timer.Add_Tick({
-            param($sender, $eventArgs)
-            $g = $sender.Tag
-            $r = Step-QuestionGeneration $g
-            if (-not $r) { return }
-            $sender.Stop()
-            if ($g.Delivered) { return }
-            $g.Delivered = $true
-            try { & $g.OnComplete $r $g.Context }
-            catch {
-                if (Get-Command Write-TrueHireLog -ErrorAction SilentlyContinue) {
-                    Write-TrueHireLog -Level ERROR -Source 'Generate' -Message ('OnComplete handler failed: ' + $_.Exception.Message) -Exception $_.Exception
-                }
-            }
-        })
-        $gen.Timer = $timer
-        $timer.Start()
-    }
+    if ($OnComplete) { $gen.Timer = Start-UiPoll -Target $gen -Poll 'Step-QuestionGeneration' -IntervalMs 100 -Source 'Generate' }
     $gen
 }
 
@@ -391,7 +369,7 @@ function Step-QuestionGeneration {
     if (-not $parsed.problem) {
         $now = [DateTime]::UtcNow.ToString('o')
         $cat = $Gen.Category
-        $catName = if ($cat.displayName) { [string]$cat.displayName } else { [string]$cat.name }
+        $catName = Get-CatalogCategoryName $cat
         $list = @(foreach ($q in $parsed.items) {
             @{ id = (_NewSuggestionId); kind = 'question'; category_id = [string]$cat.id; category_name = $catName
                probe = $q.probe; guide = $q.guide

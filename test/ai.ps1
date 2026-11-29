@@ -89,6 +89,7 @@ Check 'a saved key reads back, is DPAPI-encrypted on disk, and lives outside the
     if ((Get-AiKey 'anthropic') -ne 'sk-good-1234567890abcd') { return 'did not read back' }
     if ($raw -match '1234567890') { return 'plaintext found on disk' }
     if ($leaf -in 'jobs.json', 'kits.json', 'candidates.json', 'settings.json') { return "stored in data file $leaf" }
+    if ((Split-Path $path -Parent) -ne (Get-UserDataDir)) { return "not in the data folder: $path" }
     $true
 }
 

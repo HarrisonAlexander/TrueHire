@@ -1260,7 +1260,7 @@ function Apply-KitBuilderSelection {
                 $newQ = New-AuthoredKitQuestion -AuthoredId $cq.authoredId -Probe $cq.probe -Guide $cq.guide
             } else {
                 $newQ = [pscustomobject]@{
-                    id           = 'kq-' + [guid]::NewGuid().ToString('N').Substring(0,8)
+                    id           = (New-KitQuestionId)
                     source       = 'catalog'
                     catalogIndex = [int]$cq.index
                     probe        = [string]$cq.probe
@@ -1309,7 +1309,7 @@ function New-AuthoredKitQuestion {
     #>
     param([string]$AuthoredId, [string]$Probe, [string]$Guide)
     [pscustomobject]@{
-        id           = 'kq-' + [guid]::NewGuid().ToString('N').Substring(0,8)
+        id           = (New-KitQuestionId)
         source       = 'authored'
         catalogIndex = $null
         authoredId   = $AuthoredId
@@ -1620,7 +1620,7 @@ function Show-InterviewKitsView {
             $aq.Add_Click({
                 param($sender, $eventArgs)
                 if (-not $Script:CurrentKitId) { return }
-                $newId = 'kq-' + [guid]::NewGuid().ToString('N').Substring(0,8)
+                $newId = (New-KitQuestionId)
                 $Script:PendingNewQuestion = @{ id = $newId; categoryId = ''; probe = ''; guide = '' }
                 $Script:ExpandedQuestionId = $newId
                 Show-View 'TabKits'
@@ -1736,7 +1736,7 @@ function Show-InterviewKitsView {
             Show-View 'TabKits'
             return
         }
-        $newId = 'kq-' + [guid]::NewGuid().ToString('N').Substring(0,8)
+        $newId = (New-KitQuestionId)
         $Script:PendingNewQuestion = @{ id = $newId; categoryId = ''; probe = ''; guide = '' }
         $Script:ExpandedQuestionId = $newId
         Show-View 'TabKits'

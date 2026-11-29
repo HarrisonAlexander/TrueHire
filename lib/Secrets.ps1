@@ -18,8 +18,8 @@ Add-Type -AssemblyName System.Security
 function _AiKeyEntropy { [Text.Encoding]::UTF8.GetBytes('TrueHire.ai-keys.v1') }
 
 function Get-AiKeysPath {
-    $dir = if ($Script:UserDataDir) { $Script:UserDataDir } elseif ($env:TRUEHIRE_DATA_ROOT) { $env:TRUEHIRE_DATA_ROOT } else { Join-Path $env:APPDATA 'TrueHire' }
-    Join-Path $dir 'ai-keys.json'
+    # The same data folder lib\Data.ps1 resolves (TRUEHIRE_DATA_ROOT, portable userdata, or %APPDATA%\TrueHire).
+    Join-Path (Get-UserDataDir) 'ai-keys.json'
 }
 
 function _ReadAiKeyFile {
@@ -40,16 +40,9 @@ function _ReadAiKeyFile {
 
 function _WriteAiKeyFile {
     param([hashtable]$Map)
-    $path = Get-AiKeysPath
-    $dir = Split-Path $path -Parent
-    if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
     $o = [ordered]@{}
     foreach ($k in ($Map.Keys | Sort-Object)) { $o[$k] = $Map[$k] }
-    $json = ConvertTo-Json -InputObject ([pscustomobject]$o)
-    # Atomic: write a temp file, then swap it in.
-    $tmp = $path + '.tmp'
-    [IO.File]::WriteAllText($tmp, $json, [Text.UTF8Encoding]::new($false))
-    if ([IO.File]::Exists($path)) { [IO.File]::Replace($tmp, $path, [NullString]::Value) } else { [IO.File]::Move($tmp, $path) }
+    Write-TextFileAtomic -Path (Get-AiKeysPath) -Text (ConvertTo-Json -InputObject ([pscustomobject]$o))
 }
 
 function Get-AiKey {

@@ -178,30 +178,43 @@ catch { @{ ok = $false; error = [string]$_.Exception.Message } }
         Result = $null; OnComplete = $OnComplete; Context = $Context; Timer = $null; Delivered = $false; Released = $false
     }
     $job.Async = $ps.BeginInvoke()
-    if ($OnComplete) {
-        $timer = New-Object System.Windows.Threading.DispatcherTimer
-        $timer.Interval = [TimeSpan]::FromMilliseconds(150)
-        $timer.Tag = $job
-        # No .GetNewClosure() (CLAUDE.md gotcha 2): per-turn state rides on .Tag.
-        $timer.Add_Tick({
-            param($sender, $eventArgs)
-            $j = $sender.Tag
-            $r = Get-AiTurnResult $j
-            if (-not $r) { return }
-            $sender.Stop()
-            if ($j.Delivered) { return }
-            $j.Delivered = $true
-            try { & $j.OnComplete $r $j.Context }
-            catch {
-                if (Get-Command Write-TrueHireLog -ErrorAction SilentlyContinue) {
-                    Write-TrueHireLog -Level ERROR -Source 'Ai' -Message ('OnComplete handler failed: ' + $_.Exception.Message) -Exception $_.Exception
-                }
-            }
-        })
-        $job.Timer = $timer
-        $timer.Start()
-    }
+    if ($OnComplete) { $job.Timer = Start-UiPoll -Target $job -Poll 'Get-AiTurnResult' -IntervalMs 150 -Source 'Ai' }
     $job
+}
+
+function Start-UiPoll {
+    <#
+    Delivers a background operation's result on the UI thread. A
+    DispatcherTimer on the calling thread runs `& $Poll $Target` every
+    -IntervalMs; once that returns a result the timer stops and
+    $Target.OnComplete($Result, $Target.Context) runs once (guarded by
+    $Target.Delivered). Used by Start-AiTurn (Get-AiTurnResult) and
+    Start-QuestionGeneration (Step-QuestionGeneration). Returns the timer.
+    #>
+    param([Parameter(Mandatory)]$Target, [Parameter(Mandatory)][string]$Poll, [int]$IntervalMs = 150, [string]$Source = 'Ai')
+    $timer = New-Object System.Windows.Threading.DispatcherTimer
+    $timer.Interval = [TimeSpan]::FromMilliseconds($IntervalMs)
+    $timer.Tag = @{ Target = $Target; Poll = $Poll; Source = $Source }
+    # No .GetNewClosure() (CLAUDE.md gotcha 2): the state rides on .Tag, and
+    # $Poll is a function name resolved when the timer fires.
+    $timer.Add_Tick({
+        param($sender, $eventArgs)
+        $t = $sender.Tag
+        $j = $t.Target
+        $r = & $t.Poll $j
+        if (-not $r) { return }
+        $sender.Stop()
+        if ($j.Delivered) { return }
+        $j.Delivered = $true
+        try { & $j.OnComplete $r $j.Context }
+        catch {
+            if (Get-Command Write-TrueHireLog -ErrorAction SilentlyContinue) {
+                Write-TrueHireLog -Level ERROR -Source $t.Source -Message ('OnComplete handler failed: ' + $_.Exception.Message) -Exception $_.Exception
+            }
+        }
+    })
+    $timer.Start()
+    $timer
 }
 
 function _AiFinish {

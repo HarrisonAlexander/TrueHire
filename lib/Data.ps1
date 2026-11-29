@@ -142,6 +142,46 @@ function Write-JsonFile {
     }
 }
 
+function Write-TextFileAtomic {
+    <#
+    Replaces $Path with $Text (UTF-8, no BOM) so a crash mid-write never leaves
+    half a file: writes <path>.tmp-<guid> next to it, then File.Replace (or
+    File.Move for a new file). Creates the folder if needed. On failure the
+    temp file is removed and the error is re-thrown.
+    #>
+    param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][AllowEmptyString()][string]$Text)
+    $tmp = '{0}.tmp-{1}' -f $Path, [guid]::NewGuid().ToString('N').Substring(0,8)
+    try {
+        $dir = Split-Path -Parent $Path
+        if ($dir -and -not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
+        [System.IO.File]::WriteAllText($tmp, $Text, (New-Object System.Text.UTF8Encoding($false)))
+        # NullString: a plain $null becomes '' for a .NET string argument,
+        # which File.Replace rejects as an illegal backup path.
+        if ([System.IO.File]::Exists($Path)) { [System.IO.File]::Replace($tmp, $Path, [System.Management.Automation.Language.NullString]::Value) }
+        else { [System.IO.File]::Move($tmp, $Path) }
+    } catch {
+        if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
+        throw
+    }
+}
+
+function Get-UserDataDir {
+    <# The data folder resolved at load time above (TRUEHIRE_DATA_ROOT, portable userdata, or %APPDATA%\TrueHire). #>
+    $Script:UserDataDir
+}
+
+function New-KitQuestionId {
+    <# A new opaque kit-question id, "kq-" + 8 lowercase hex. #>
+    'kq-' + [guid]::NewGuid().ToString('N').Substring(0,8)
+}
+
+function Get-CatalogCategoryName {
+    <# A Catalog Category's display name, falling back to its name. #>
+    param($Category)
+    if (-not $Category) { return '' }
+    if ($Category.displayName) { [string]$Category.displayName } else { [string]$Category.name }
+}
+
 function _HasProp {
     # Tiny shim so the migration reads as `if (_HasProp $obj 'name')` rather
     # than `$obj.PSObject.Properties.Name -contains 'name'` four times a line.
@@ -311,7 +351,7 @@ function _MigrateKit {
             if ($alreadyMigrated) { continue }
 
             # Generate stable id for this question.
-            _SetProp $q 'id' ('kq-' + [guid]::NewGuid().ToString('N').Substring(0,8))
+            _SetProp $q 'id' (New-KitQuestionId)
 
             $legacyIndex = if (_HasProp $q 'index') { [int]$q.index } else { 0 }
             $resolved = $null
@@ -745,9 +785,8 @@ function Read-AuthoredQuestions {
 
 function Save-AuthoredQuestions {
     <#
-    Replaces the whole file atomically: writes a temp file next to it, then
-    File.Replace (or File.Move for the first save), so a crash mid-write never
-    leaves half a file. UTF-8 without BOM. If the existing file can't be read
+    Replaces the whole file atomically (Write-TextFileAtomic), so a crash
+    mid-write never leaves half a file. UTF-8 without BOM. If the existing file can't be read
     as this format (corrupt, foreign or a newer version) it is first copied to
     <name>.corrupt-<timestamp> so nothing the manager had is silently lost.
     Throws on failure (after logging) so the caller can keep its in-memory
@@ -761,12 +800,8 @@ function Save-AuthoredQuestions {
         questions = @($Questions | Where-Object { $null -ne $_ })
     }
     $json = ConvertTo-Json -InputObject $doc -Depth 12
-    $tmp = '{0}.tmp-{1}' -f $Path, [guid]::NewGuid().ToString('N').Substring(0,8)
     try {
-        $dir = Split-Path -Parent $Path
-        if ($dir -and -not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
-        $exists = Test-Path -LiteralPath $Path
-        if ($exists) {
+        if (Test-Path -LiteralPath $Path) {
             $existing = _ReadAuthoredDocument $Path
             if ($existing.Problem -and $existing.Problem -ne 'is empty') {
                 $bak = '{0}.corrupt-{1}' -f $Path, (Get-Date).ToString('yyyyMMddHHmmss')
@@ -774,14 +809,9 @@ function Save-AuthoredQuestions {
                 _WarnAuthored ("Authored Questions file {0}; kept a copy at {1} before saving." -f $existing.Problem, $bak)
             }
         }
-        [System.IO.File]::WriteAllText($tmp, $json, (New-Object System.Text.UTF8Encoding($false)))
-        # NullString: a plain $null becomes '' for a .NET string argument,
-        # which File.Replace rejects as an illegal backup path.
-        if ($exists) { [System.IO.File]::Replace($tmp, $Path, [System.Management.Automation.Language.NullString]::Value) }
-        else         { [System.IO.File]::Move($tmp, $Path) }
+        Write-TextFileAtomic -Path $Path -Text $json
     } catch {
         $err = $_.Exception
-        if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
         if (Get-Command Write-TrueHireLog -ErrorAction SilentlyContinue) {
             Write-TrueHireLog -Level ERROR -Source 'Save-AuthoredQuestions' -Message $err.Message -Exception $err
         }
@@ -833,7 +863,7 @@ function Add-AuthoredQuestion {
     $q = [ordered]@{
         id            = $id
         category_id   = [string]$cat.id
-        category_name = if ($cat.displayName) { [string]$cat.displayName } else { [string]$cat.name }
+        category_name = Get-CatalogCategoryName $cat
         probe         = $p
         guide         = $g
         accepted_at   = $AcceptedAt.ToUniversalTime().ToString('o')

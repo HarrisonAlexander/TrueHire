@@ -134,7 +134,7 @@ function New-GenerateWindow {
     $preset = Get-GenerateCategory $Data $CategoryId
     foreach ($cc in @($Data.Catalog.categories | Where-Object { $_ } | Sort-Object { [string]$_.displayName })) {
         $item = New-Object System.Windows.Controls.ComboBoxItem
-        $item.Content = if ($cc.displayName) { [string]$cc.displayName } else { [string]$cc.name }
+        $item.Content = Get-CatalogCategoryName $cc
         $item.Tag = [string]$cc.id
         [void]$ui.Category.Items.Add($item)
         if ($preset -and [string]$cc.id -eq [string]$preset.id) { $ui.Category.SelectedItem = $item }
