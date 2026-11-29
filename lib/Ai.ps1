@@ -35,15 +35,23 @@ $Script:AiTestBaseUrl = $null
 
 function Get-AiEngines {
     <# The five Engines, in display order: { Name; Label; Kind = 'cli'|'api' }. #>
-    foreach ($n in 'claude_code', 'codex', 'anthropic', 'openai', 'openrouter') {
+    foreach ($n in (Get-AiEngineNames)) {
         $d = Get-AiEngineDef $n
         [pscustomobject]@{ Name = $d.Name; Label = $d.Label; Kind = $d.Kind }
     }
 }
 
 function _AiDefaultModels {
-    # A blank CLI model means "the CLI's own default". OpenRouter has no safe default: the manager picks one.
-    @{ claude_code = ''; codex = ''; anthropic = 'claude-opus-5-5'; openai = 'gpt-5'; openrouter = '' }
+    # Each Engine's DefaultModel. A blank CLI model means "the CLI's own default"; OpenRouter has no safe default.
+    $m = @{}
+    foreach ($n in (Get-AiEngineNames)) { $m[$n] = (Get-AiEngineDef $n).DefaultModel }
+    $m
+}
+
+function _AiCliOverride {
+    # The saved path for a CLI Engine (Get-AiConfig's key named by the Engine's PathSetting).
+    param([hashtable]$Config, [string]$Engine)
+    $Config[(Get-AiEngineDef $Engine).PathSetting]
 }
 
 function Get-AiConfig {
@@ -100,8 +108,7 @@ function Get-AiEngineStatus {
         $row = [ordered]@{ Name = $e.Name; Label = $e.Label; Kind = $e.Kind; Available = $false; NeedsKey = ($e.Kind -eq 'api')
             Detail = ''; Path = $null; Model = $cfg.Models[$e.Name]; MaskedKey = $null }
         if ($e.Kind -eq 'cli') {
-            $override = if ($e.Name -eq 'claude_code') { $cfg.ClaudePath } else { $cfg.CodexPath }
-            $path = Find-AiCli -Engine $e.Name -Override $override
+            $path = Find-AiCli -Engine $e.Name -Override (_AiCliOverride $cfg $e.Name)
             $row.Path = $path
             $row.Available = [bool]$path
             $row.Detail = if ($path) { 'Installed. Uses your own sign-in; no key needed.' } else { 'Not installed on this PC.' }
@@ -133,7 +140,7 @@ function New-AiTurnRequest {
         Model = $(if ($PSBoundParameters.ContainsKey('Model')) { $Model } else { $cfg.Models[$Engine] })
         Key = $null; CliPath = $null; BaseUrl = $null; MaxTokens = 8192; WorkDir = $null }
     if ($def.Kind -eq 'cli') {
-        $req.CliPath = Find-AiCli -Engine $Engine -Override $(if ($Engine -eq 'claude_code') { $cfg.ClaudePath } else { $cfg.CodexPath })
+        $req.CliPath = Find-AiCli -Engine $Engine -Override (_AiCliOverride $cfg $Engine)
     } else {
         $req.Key = Get-AiKey $Engine
         $u = $null

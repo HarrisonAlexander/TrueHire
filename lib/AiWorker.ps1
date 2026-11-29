@@ -26,14 +26,61 @@ Invoke-AiWorker returns @{ text; model; usage=@{ input_tokens; output_tokens; co
 throws a plain-English error. A key never appears in an error message.
 #>
 
+function Get-AiEngineNames { 'claude_code', 'codex', 'anthropic', 'openai', 'openrouter' }   # display order
+
 function Get-AiEngineDef {
+    <#
+    Everything that differs between the Engines, in one place. A new hashtable
+    per call, so callers may not change a shared copy.
+      All     Name; Label; Kind = 'cli'|'api'; DefaultModel ('' = the CLI's own default / the manager picks)
+      CLIs    PathSetting   the Get-AiConfig key holding a saved path override
+              Command       the name looked up on PATH
+              ShimExe       regex for the native exe an npm .cmd/.ps1 shim launches ($null: don't read shims)
+              KnownPaths    usual install locations (environment variables expanded)
+              VendorDirs    extra folders (besides the PATH folders of Command) to look for VendorPaths under
+              VendorPaths   the native exe relative to those folders
+              StatusArgs    the sign-in status command (no model call); StatusFormat says how to read its output
+              NotSignedIn   the plain-English fix when that command fails
+              TurnArgs      fixed arguments for a turn; SystemArg / ModelArg the flags for the system prompt and
+                            model ($null SystemArg: the system prompt goes in front of the prompt instead)
+              StreamFormat  how to read the turn's JSON lines
+      APIs    Base; TestPath; ChatPath; Protocol = 'anthropic'|'openai' (request and stream shape)
+              AuthHeader + AuthPrefix (the key's header); Headers (extra headers); BodyExtra (extra body fields)
+    #>
     param([Parameter(Mandatory)][string]$Engine)
     switch ($Engine) {
-        'claude_code' { return @{ Name = 'claude_code'; Label = 'Claude Code CLI'; Kind = 'cli' } }
-        'codex'       { return @{ Name = 'codex';       Label = 'Codex CLI';       Kind = 'cli' } }
-        'anthropic'   { return @{ Name = 'anthropic';   Label = 'Anthropic API';   Kind = 'api'; Base = 'https://api.anthropic.com'; TestPath = '/v1/models';  ChatPath = '/v1/messages' } }
-        'openai'      { return @{ Name = 'openai';      Label = 'OpenAI API';      Kind = 'api'; Base = 'https://api.openai.com';    TestPath = '/v1/models';  ChatPath = '/v1/chat/completions' } }
-        'openrouter'  { return @{ Name = 'openrouter';  Label = 'OpenRouter API';  Kind = 'api'; Base = 'https://openrouter.ai';     TestPath = '/api/v1/key'; ChatPath = '/api/v1/chat/completions' } }
+        'claude_code' { return @{ Name = 'claude_code'; Label = 'Claude Code CLI'; Kind = 'cli'; DefaultModel = ''
+            PathSetting = 'ClaudePath'; Command = 'claude'; ShimExe = 'claude\.exe'
+            KnownPaths = @('%USERPROFILE%\.local\bin\claude.exe', '%APPDATA%\npm\node_modules\@anthropic-ai\claude-code\bin\claude.exe')
+            VendorDirs = @(); VendorPaths = @()
+            StatusArgs = @('auth', 'status'); StatusFormat = 'claude'
+            NotSignedIn = 'Claude Code is installed but not signed in. Run "claude" once in a terminal and sign in.'
+            # No tools, no MCP servers, no transcript written under ~\.claude\projects.
+            TurnArgs = @('-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--no-session-persistence',
+                '--strict-mcp-config', '--tools', '')
+            SystemArg = '--append-system-prompt'; ModelArg = '--model'; StreamFormat = 'claude' } }
+        'codex' { return @{ Name = 'codex'; Label = 'Codex CLI'; Kind = 'cli'; DefaultModel = ''
+            PathSetting = 'CodexPath'; Command = 'codex'; ShimExe = $null
+            KnownPaths = @()
+            # npm's codex shim runs `node codex.js`, which starts this bundled native exe.
+            VendorDirs = @('%APPDATA%\npm')
+            VendorPaths = @('node_modules\@openai\codex\node_modules\@openai\codex-win32-x64\vendor\x86_64-pc-windows-msvc\bin\codex.exe',
+                'node_modules\@openai\codex\node_modules\@openai\codex-win32-arm64\vendor\aarch64-pc-windows-msvc\bin\codex.exe')
+            StatusArgs = @('login', 'status'); StatusFormat = 'codex'
+            NotSignedIn = 'Codex is installed but not signed in. Run "codex login" once in a terminal.'
+            # Read-only sandbox and no shell: Codex can only answer. --ignore-user-config skips ~\.codex\config.toml.
+            TurnArgs = @('exec', '--ephemeral', '--json', '--skip-git-repo-check', '--ignore-user-config',
+                '-c', 'sandbox_mode="read-only"', '-c', 'approval_policy="never"', '--disable', 'shell_tool', '--disable', 'unified_exec')
+            SystemArg = $null; ModelArg = '-m'; StreamFormat = 'codex' } }
+        'anthropic' { return @{ Name = 'anthropic'; Label = 'Anthropic API'; Kind = 'api'; DefaultModel = 'claude-opus-5-5'
+            Base = 'https://api.anthropic.com'; TestPath = '/v1/models'; ChatPath = '/v1/messages'; Protocol = 'anthropic'
+            AuthHeader = 'x-api-key'; AuthPrefix = ''; Headers = @{ 'anthropic-version' = '2023-06-01' }; BodyExtra = @{} } }
+        'openai' { return @{ Name = 'openai'; Label = 'OpenAI API'; Kind = 'api'; DefaultModel = 'gpt-5'
+            Base = 'https://api.openai.com'; TestPath = '/v1/models'; ChatPath = '/v1/chat/completions'; Protocol = 'openai'
+            AuthHeader = 'Authorization'; AuthPrefix = 'Bearer '; Headers = @{}; BodyExtra = @{} } }
+        'openrouter' { return @{ Name = 'openrouter'; Label = 'OpenRouter API'; Kind = 'api'; DefaultModel = ''
+            Base = 'https://openrouter.ai'; TestPath = '/api/v1/key'; ChatPath = '/api/v1/chat/completions'; Protocol = 'openai'
+            AuthHeader = 'Authorization'; AuthPrefix = 'Bearer '; Headers = @{ 'X-Title' = 'TrueHire' }; BodyExtra = @{ usage = @{ include = $true } } } }
     }
     throw [ArgumentException]"Unknown AI engine '$Engine'."
 }
@@ -50,26 +97,21 @@ function Find-AiCli {
     #>
     param([Parameter(Mandatory)][string]$Engine, [string]$Override)
     if ($Override) { if ([IO.File]::Exists($Override)) { return [IO.Path]::GetFullPath($Override) } else { return $null } }
-    if ($Engine -eq 'claude_code') {
-        $command = 'claude'; $shimPattern = 'claude\.exe'
-        $candidates = @((Join-Path $env:USERPROFILE '.local\bin\claude.exe'))
-        if ($env:APPDATA) { $candidates += Join-Path $env:APPDATA 'npm\node_modules\@anthropic-ai\claude-code\bin\claude.exe' }
-    } else {
-        # npm's codex shim runs `node codex.js`, which starts this bundled native exe.
-        $command = 'codex'; $shimPattern = $null
-        $vendor = 'node_modules\@openai\codex\node_modules\@openai\codex-win32-x64\vendor\x86_64-pc-windows-msvc\bin\codex.exe',
-                  'node_modules\@openai\codex\node_modules\@openai\codex-win32-arm64\vendor\aarch64-pc-windows-msvc\bin\codex.exe'
-        $dirs = @(Get-Command codex -All -CommandType Application -ErrorAction SilentlyContinue | ForEach-Object { Split-Path $_.Source -Parent })
-        if ($env:APPDATA) { $dirs += Join-Path $env:APPDATA 'npm' }
-        $candidates = @(foreach ($d in ($dirs | Select-Object -Unique)) { foreach ($v in $vendor) { Join-Path $d $v } })
+    $def = Get-AiEngineDef $Engine
+    $found = @(Get-Command $def.Command -All -CommandType Application -ErrorAction SilentlyContinue | ForEach-Object Source)
+    # An unset variable stays as literal %NAME% text, so that path simply never exists.
+    $expand = { param($p) [Environment]::ExpandEnvironmentVariables($p) }
+    $candidates = @(foreach ($p in $def.KnownPaths) { & $expand $p })
+    if (@($def.VendorPaths).Count) {
+        $dirs = @($found | ForEach-Object { Split-Path $_ -Parent }) + @(foreach ($d in $def.VendorDirs) { & $expand $d })
+        $candidates += @(foreach ($d in ($dirs | Select-Object -Unique)) { foreach ($v in $def.VendorPaths) { Join-Path $d $v } })
     }
-    $found = @(Get-Command $command -All -CommandType Application -ErrorAction SilentlyContinue | ForEach-Object Source)
     $exe = $found | Where-Object { $_ -like '*.exe' } | Select-Object -First 1
     if ($exe) { return $exe }
-    if ($shimPattern) {
+    if ($def.ShimExe) {
         foreach ($shim in ($found | Where-Object { $_ -match '\.(cmd|bat|ps1)$' })) {
             $dir = Split-Path $shim -Parent
-            foreach ($m in [regex]::Matches([IO.File]::ReadAllText($shim), '"([^"]*' + $shimPattern + ')"')) {
+            foreach ($m in [regex]::Matches([IO.File]::ReadAllText($shim), '"([^"]*' + $def.ShimExe + ')"')) {
                 $p = $m.Groups[1].Value -replace '%~?dp0%?\\?', ($dir + '\') -replace '\$basedir[/\\]?', ($dir + '\')
                 $p = [Environment]::ExpandEnvironmentVariables(($p -replace '/', '\'))
                 if ([IO.File]::Exists($p)) { return [IO.Path]::GetFullPath($p) }
@@ -153,21 +195,18 @@ function _AiSetHandle {
 function Test-AiCli {
     <# Runs the CLI's own sign-in status command (no model call). Returns a one-line detail or throws. #>
     param([hashtable]$Request, $State)
-    $label = (Get-AiEngineDef $Request.Engine).Label
+    $def = Get-AiEngineDef $Request.Engine
+    $label = $def.Label
     if (-not $Request.CliPath) { throw "$label is not installed on this PC." }
-    $argv = if ($Request.Engine -eq 'claude_code') { @('auth', 'status') } else { @('login', 'status') }
-    $h = Start-AiCliProcess -Path $Request.CliPath -ArgumentList $argv -WorkingDirectory $Request.WorkDir
+    $h = Start-AiCliProcess -Path $Request.CliPath -ArgumentList $def.StatusArgs -WorkingDirectory $Request.WorkDir
     _AiSetHandle $State $h.Process
     $out = $h.Process.StandardOutput.ReadToEndAsync()
     $h.Process.WaitForExit()
     if (_AiCancelled $State) { throw 'cancelled' }
     $stdout = if ($out.Wait(2000)) { [string]$out.Result } else { '' }
     $stderr = if ($h.ErrTask.Wait(2000)) { [string]$h.ErrTask.Result } else { '' }
-    if ($h.Process.ExitCode -ne 0) {
-        if ($Request.Engine -eq 'claude_code') { throw 'Claude Code is installed but not signed in. Run "claude" once in a terminal and sign in.' }
-        throw 'Codex is installed but not signed in. Run "codex login" once in a terminal.'
-    }
-    if ($Request.Engine -eq 'claude_code') {
+    if ($h.Process.ExitCode -ne 0) { throw $def.NotSignedIn }
+    if ($def.StatusFormat -eq 'claude') {
         $o = try { $stdout | ConvertFrom-Json } catch { $null }
         if ($o -and $o.authMethod) { return "Claude Code is signed in ($($o.authMethod))." }
         return 'Claude Code is signed in.'
@@ -179,25 +218,15 @@ function Test-AiCli {
 
 function Invoke-AiCliTurn {
     param([hashtable]$Request, $State)
-    $engine = $Request.Engine
-    $label = (Get-AiEngineDef $engine).Label
+    $def = Get-AiEngineDef $Request.Engine
+    $label = $def.Label
     if (-not $Request.CliPath) { throw "$label is not installed on this PC. Install it, or pick another engine in Settings > AI." }
     $prompt = [string]$Request.Prompt
     $system = [string]$Request.System
     $model = [string]$Request.Model
-    if ($engine -eq 'claude_code') {
-        # No tools, no MCP servers, no transcript written under ~\.claude\projects.
-        $argv = @('-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--no-session-persistence',
-            '--strict-mcp-config', '--tools', '')
-        if ($system) { $argv += @('--append-system-prompt', $system) }
-        if ($model) { $argv += @('--model', $model) }
-    } else {
-        # Read-only sandbox and no shell: Codex can only answer. --ignore-user-config skips ~\.codex\config.toml.
-        $argv = @('exec', '--ephemeral', '--json', '--skip-git-repo-check', '--ignore-user-config',
-            '-c', 'sandbox_mode="read-only"', '-c', 'approval_policy="never"', '--disable', 'shell_tool', '--disable', 'unified_exec')
-        if ($model) { $argv += @('-m', $model) }
-        if ($system) { $prompt = "$system`n`n$prompt" }
-    }
+    $argv = @($def.TurnArgs)
+    if ($system) { if ($def.SystemArg) { $argv += @($def.SystemArg, $system) } else { $prompt = "$system`n`n$prompt" } }
+    if ($model) { $argv += @($def.ModelArg, $model) }
     $result = @{ text = ''; model = $model; usage = @{ input_tokens = $null; output_tokens = $null; cost_usd = $null } }
     $text = [Text.StringBuilder]::new(); $failure = $null
     $h = Start-AiCliProcess -Path $Request.CliPath -ArgumentList $argv -WorkingDirectory $Request.WorkDir -Stdin $prompt
@@ -207,7 +236,7 @@ function Invoke-AiCliTurn {
         if (-not $line.StartsWith('{')) { continue }
         $o = try { $line | ConvertFrom-Json } catch { $null }
         if (-not $o) { continue }
-        if ($engine -eq 'claude_code') {
+        if ($def.StreamFormat -eq 'claude') {
             if ($o.type -eq 'stream_event' -and $o.event.type -eq 'content_block_delta' -and $o.event.delta.type -eq 'text_delta') {
                 $sawDelta = $true; [void]$text.Append($o.event.delta.text)
             } elseif ($o.type -eq 'assistant') {
@@ -250,11 +279,11 @@ function _AiInitNet {
 
 function _AiHeaders {
     param([string]$Engine, [string]$Key)
-    switch ($Engine) {
-        'anthropic'  { @{ 'x-api-key' = $Key; 'anthropic-version' = '2023-06-01' } }
-        'openrouter' { @{ 'Authorization' = "Bearer $Key"; 'X-Title' = 'TrueHire' } }
-        default      { @{ 'Authorization' = "Bearer $Key" } }
-    }
+    $def = Get-AiEngineDef $Engine
+    $h = @{}
+    foreach ($k in $def.Headers.Keys) { $h[$k] = $def.Headers[$k] }
+    $h[$def.AuthHeader] = $def.AuthPrefix + $Key
+    $h
 }
 
 function _AiUrl {
@@ -339,7 +368,8 @@ function Invoke-AiSseRequest {
 function Invoke-AiApiTurn {
     param([hashtable]$Request, $State)
     $engine = $Request.Engine
-    $label = (Get-AiEngineDef $engine).Label
+    $def = Get-AiEngineDef $engine
+    $label = $def.Label
     $key = [string]$Request.Key
     if (-not $key) { throw "No API key saved for $label. Add one in Settings > AI." }
     $model = [string]$Request.Model
@@ -347,7 +377,7 @@ function Invoke-AiApiTurn {
     $system = [string]$Request.System
     $msgs = @(@{ role = 'user'; content = [string]$Request.Prompt })
     $st = @{ Text = [Text.StringBuilder]::new(); Model = $model; In = $null; Out = $null; Cost = $null; Error = $null }
-    if ($engine -eq 'anthropic') {
+    if ($def.Protocol -eq 'anthropic') {
         $maxTokens = if ($Request.MaxTokens) { [int]$Request.MaxTokens } else { 8192 }
         $body = @{ model = $model; max_tokens = $maxTokens; messages = $msgs; stream = $true }
         if ($system) { $body.system = $system }
@@ -365,7 +395,6 @@ function Invoke-AiApiTurn {
     } else {
         $all = @(); if ($system) { $all += @{ role = 'system'; content = $system } }
         $body = @{ model = $model; messages = @($all + $msgs); stream = $true; stream_options = @{ include_usage = $true } }
-        if ($engine -eq 'openrouter') { $body.usage = @{ include = $true } }
         $onEvent = {
             param($Name, $Data)
             if (_AiCancelled $State) { throw 'cancelled' }
@@ -380,7 +409,8 @@ function Invoke-AiApiTurn {
             if ($o.usage) { $st.In = $o.usage.prompt_tokens; $st.Out = $o.usage.completion_tokens; if ($null -ne $o.usage.cost) { $st.Cost = $o.usage.cost } }
         }
     }
-    $url = _AiUrl $Request (Get-AiEngineDef $engine).ChatPath
+    foreach ($k in $def.BodyExtra.Keys) { $body[$k] = $def.BodyExtra[$k] }
+    $url = _AiUrl $Request $def.ChatPath
     try {
         Invoke-AiSseRequest -Url $url -Headers (_AiHeaders $engine $key) -Body (ConvertTo-Json -InputObject $body -Depth 10 -Compress) `
             -OnEvent $onEvent -State $State -Key $key -Label $label
