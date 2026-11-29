@@ -1,4 +1,4 @@
-# A local stand-in for the Anthropic, OpenAI and OpenRouter APIs (test\ai.ps1 points $env:TRUEHIRE_AI_BASEURL here).
+# A local stand-in for the Anthropic, OpenAI and OpenRouter APIs (the tests point $Script:AiTestBaseUrl in lib\Ai.ps1 here).
 # A key containing "good" is accepted. Replies stream like the real APIs and echo: "<provider>(<n> msgs, sys): <last message>".
 # Model "bad-model" -> 404 with an API-style error.
 # Question generator models (for ticket 03) reply with Suggestions JSON instead of an echo:

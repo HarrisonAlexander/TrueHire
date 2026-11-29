@@ -18,13 +18,20 @@ Result: [pscustomobject]@{ Status = 'ok'|'error'|'timeout'|'cancelled'; Text; Er
 Error is plain English and never contains an API key.
 
 The code that talks to the Engines is lib\AiWorker.ps1; its text is loaded
-into each runspace. Tests point the API Engines at a local fake with
-$env:TRUEHIRE_AI_BASEURL and the CLIs at fake scripts via the saved CLI paths.
+into each runspace. Tests point the API Engines at a local fake by setting
+$Script:AiTestBaseUrl after dot-sourcing this file, and the CLIs at fake
+scripts via the saved CLI paths.
 #>
 
 . (Join-Path $PSScriptRoot 'AiWorker.ps1')
 
 $Script:AiDefaultTimeoutSec = 120
+
+# Test-only seam: the test scripts set this to their local fake API. The app
+# never sets it, nothing outside the process (no env var, no setting) can, and
+# only a loopback (this PC) URL is honoured, so a decrypted key can only ever
+# go to the real provider or to a fake on this machine.
+$Script:AiTestBaseUrl = $null
 
 function Get-AiEngines {
     <# The five Engines, in display order: { Name; Label; Kind = 'cli'|'api' }. #>
@@ -129,7 +136,10 @@ function New-AiTurnRequest {
         $req.CliPath = Find-AiCli -Engine $Engine -Override $(if ($Engine -eq 'claude_code') { $cfg.ClaudePath } else { $cfg.CodexPath })
     } else {
         $req.Key = Get-AiKey $Engine
-        if ($env:TRUEHIRE_AI_BASEURL) { $req.BaseUrl = $env:TRUEHIRE_AI_BASEURL }   # tests only: a local fake API
+        $u = $null
+        if ($Script:AiTestBaseUrl -and [Uri]::TryCreate([string]$Script:AiTestBaseUrl, 'Absolute', [ref]$u) -and $u.IsLoopback) {
+            $req.BaseUrl = [string]$Script:AiTestBaseUrl
+        }
     }
     $req
 }

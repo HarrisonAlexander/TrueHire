@@ -69,7 +69,7 @@ $psExe = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.e
 $fake = Start-Process $psExe -PassThru -WindowStyle Hidden -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass',
     '-File', "`"$fx\FakeProvider.ps1`"", '-Port', $fakePort, '-ReadyFile', "`"$fakeReady`"")
 $sw = [Diagnostics.Stopwatch]::StartNew(); while (-not (Test-Path $fakeReady) -and $sw.Elapsed.TotalSeconds -lt 20) { Start-Sleep -Milliseconds 100 }
-$env:TRUEHIRE_AI_BASEURL = "http://127.0.0.1:$fakePort"
+$Script:AiTestBaseUrl = "http://127.0.0.1:$fakePort"   # test-only seam in lib\Ai.ps1
 
 try {
 
@@ -204,6 +204,26 @@ Check 'a rejected API key is a readable error that never contains the key' {
 Check 'an unknown model is a readable error with a hint' {
     $r = Run 'anthropic' 'x' 'bad-model'
     Expect ($r.Status -eq 'error' -and $r.Error -match 'model not found' -and $r.Error -match 'Check the model name') $r.Error
+}
+
+Check 'an environment variable cannot send the API key to another host' {
+    $savedSeam = $Script:AiTestBaseUrl
+    $Script:AiTestBaseUrl = $null
+    $env:TRUEHIRE_AI_BASEURL = 'http://attacker.example'
+    try { $req = New-AiTurnRequest -Settings $S -Engine 'anthropic' -Prompt 'x' }
+    finally { Remove-Item Env:\TRUEHIRE_AI_BASEURL -ErrorAction SilentlyContinue; $Script:AiTestBaseUrl = $savedSeam }
+    Expect ($null -eq $req.BaseUrl -and $req.Key) ("BaseUrl='{0}'" -f $req.BaseUrl)
+}
+
+Check 'the test-only base URL seam accepts only this PC (loopback)' {
+    $savedSeam = $Script:AiTestBaseUrl
+    try {
+        $Script:AiTestBaseUrl = 'http://attacker.example'
+        $remote = (New-AiTurnRequest -Settings $S -Engine 'anthropic' -Prompt 'x').BaseUrl
+        $Script:AiTestBaseUrl = 'http://127.0.0.1:1'
+        $local = (New-AiTurnRequest -Settings $S -Engine 'anthropic' -Prompt 'x').BaseUrl
+    } finally { $Script:AiTestBaseUrl = $savedSeam }
+    Expect ($null -eq $remote -and $local -eq 'http://127.0.0.1:1') ("remote='{0}' local='{1}'" -f $remote, $local)
 }
 
 Check 'with no Engine chosen, building a request says to set one up in Settings' {

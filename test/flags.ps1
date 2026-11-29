@@ -200,8 +200,8 @@ $psExe = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.e
 $fake = Start-Process $psExe -PassThru -WindowStyle Hidden -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass',
     '-File', "`"$fx\FakeProvider.ps1`"", '-Port', $fakePort, '-ReadyFile', "`"$fakeReady`"")
 $sw = [Diagnostics.Stopwatch]::StartNew(); while (-not (Test-Path $fakeReady) -and $sw.Elapsed.TotalSeconds -lt 20) { Start-Sleep -Milliseconds 100 }
-$env:TRUEHIRE_AI_BASEURL = "http://127.0.0.1:$fakePort"
-$fakeBase = $env:TRUEHIRE_AI_BASEURL
+$Script:AiTestBaseUrl = "http://127.0.0.1:$fakePort"   # test-only seam in lib\Ai.ps1
+$fakeBase = $Script:AiTestBaseUrl
 
 $job = New-JobReq; $job.title = 'Senior Data Analyst'
 $kit = New-InterviewKit -JobReqId $job.id -Name 'Senior Data Analyst Kit'
