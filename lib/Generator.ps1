@@ -28,7 +28,7 @@ Result: [pscustomobject]@{ Status = 'ok'|'error'|'timeout'|'cancelled';
 A Suggestion is a hashtable:
   @{ id = 'sg-xxxxxxxx'; kind = 'question'; category_id; category_name; probe; guide;
      requisition_title; engine; model; created_at; flags = @() }
-flags is empty here; ticket 04 fills it (see Add-SuggestionFlags below).
+flags is filled by Add-SuggestionFlags below (near-duplicates and risky topics).
 #>
 
 $Script:GenerateTimeoutSec = 120
@@ -132,14 +132,169 @@ function Get-GenerateEngineProblem {
 
 function _NewSuggestionId { 'sg-' + [guid]::NewGuid().ToString('N').Substring(0, 8) }
 
+# ---- Flags on Suggestions -----------------------------------------------------
+# Computed once, when the Suggestions arrive (Add-SuggestionFlags), and kept on
+# each as .flags:
+#   @{ kind = 'duplicate'; source = 'catalog'|'authored'; category_id; category_name; match; score; reason }
+#   @{ kind = 'risky'; topic; hit; reason }
+# Flags warn and never block: a flagged Suggestion can still be edited,
+# accepted or rejected. Both checks are deterministic and local (no AI call).
+#
+# Near-duplicate: the Probe is compared with every Catalog Question and every
+# Authored Question by the overlap of their content words (stop words and
+# interview framing such as "tell me about a time" dropped, light stemming), as
+# a Dice coefficient. At or above $Script:DuplicateThreshold the closest match
+# is named.
+#
+# Risky topic: the Probe is searched, on word boundaries, for words about
+# protected characteristics. Words with a common everyday meaning (health, race,
+# family, older, generation, visa, accent, male, temple, ill) only hit inside a
+# phrase that asks about the person ("your health", "what race", "your
+# family"), so "the health of the codebase" or "a race against the deadline"
+# stay clean.
+
+$Script:DuplicateThreshold = 0.6
+
+$Script:FlagStopWords = @{}
+foreach ($w in (-split @'
+a an the and or but if then so of to in on at by for with from into onto about over under up down out off as
+is are was were be been being am do does did done doing have has had having will would could should can may might must
+i me my mine you your yours we us our he him his she her they them their it its this that these those there here
+what when where which who whom why how not no yes than too very just also any some all each every more most such
+tell describe give share walk talk example examples time times situation please something someone anything
+'@)) { $Script:FlagStopWords[$w] = $true }
+
+# Topic -> case-insensitive regex on whole words and phrases. Order is the order flags are reported in.
+$Script:RiskyTopics = [ordered]@{
+    'age'                            = '\b(how old|your age|what age|years? old|date of birth|birth ?(date|day|year)|when were you born|year (were )?you (were )?born|(plan|planning|going|intend|expect)(ing)? to retire|retirement (age|plans?)|(younger|older) than you|millennials?|baby boomers?)\b'
+    'family or marital status'       = '\b(married|marriage|marital|spouses?|husbands?|wife|wives|divorced?|widow(ed|er)?|single (parent|mother|father|mum|mom|dad)|(your|my|their|his|her) famil(y|ies)|family (plans?|responsibilit(y|ies)|commitments?|obligations?|situation|status|life)|(start|starting|plan|planning|planned) (a|to start a) family|kids|children|child|childcare|daycare|babysit\w*|boyfriend|girlfriend|fianc\w*|in-laws?)\b'
+    'pregnancy'                      = '\b(pregnan\w*|maternity|paternity|parental leave|expecting a baby|have (a baby|children|kids)|start(ing)? a family)\b'
+    'health or disability'           = '\b((your|any|a|the candidate''s) health( (conditions?|issues?|problems?|history))?|health (conditions?|issues?|problems?|history)|mental (health|illness)|disabilit(y|ies)|disabled|handicap\w*|illness(es)?|sick (leave|days?|notes?)|sickness|medical (conditions?|history|leave|issues?|problems?)|medications?|diagnosed with|chronic (illness|pain|conditions?)|injur(y|ies|ed)|surgery|therapy|therapist|depression|anxiety (disorder|attacks?)|wheelchair|impairment)\b'
+    'religion'                       = '\b(religio\w*|church(es)?|mosques?|synagogues?|place of worship|worship\w*|sabbath|holy days?|religious holidays?|(your|what) (faith|beliefs)|spiritual\w*|pray(s|ed|er|ers|ing)?)\b'
+    'nationality or national origin' = '\b(nationality|national origin|citizenship|are you a citizen|immigra\w*|where (are|were) you (originally )?from|where were you born|originally from|native (country|language|tongue)|country of (origin|birth)|(your|foreign) accent|green card|work visa|visa status|first language|mother tongue)\b'
+    'race'                           = '\b((your|what|which) race|race are you|racial\w*|ethnic\w*|skin colou?r|colou?r of (your|their) skin)\b'
+    'sex or gender'                  = '\b(gender\w*|as a (woman|man)|being a (woman|man)|(your|what) sex|male or female|female or male)\b'
+    'sexual orientation'             = '\b(sexual orientation|sexuality|gay|lesbian|bisexual|transgender|lgbt\w*)\b'
+}
+
+function Get-RiskyTopicFlags {
+    <# One risky flag per protected topic the Probe touches. #>
+    param([AllowEmptyString()][string]$Probe)
+    $out = foreach ($topic in $Script:RiskyTopics.Keys) {
+        $m = [regex]::Match([string]$Probe, $Script:RiskyTopics[$topic], 'IgnoreCase')
+        if ($m.Success) {
+            @{ kind = 'risky'; topic = $topic; hit = $m.Value
+               reason = ('Touches {0} ("{1}"), a protected characteristic. Interview Questions must not ask about it.' -f $topic, $m.Value) }
+        }
+    }
+    $out
+}
+
+function ConvertTo-ContentWords {
+    <# The distinct content words of $Text: lowercased, punctuation and stop words removed, lightly stemmed. #>
+    param([AllowEmptyString()][string]$Text)
+    $set = [ordered]@{}
+    foreach ($raw in [regex]::Split(([string]$Text).ToLowerInvariant(), "[^a-z0-9']+")) {
+        $w = $raw.Trim("'")
+        if ($w.EndsWith("'s")) { $w = $w.Substring(0, $w.Length - 2) }
+        if ($w.Length -lt 2 -or $Script:FlagStopWords.ContainsKey($w)) { continue }
+        if ($w.Length -gt 5 -and $w.EndsWith('ing')) { $w = $w.Substring(0, $w.Length - 3) }
+        elseif ($w.Length -gt 4 -and $w.EndsWith('ed')) { $w = $w.Substring(0, $w.Length - 2) }
+        elseif ($w.Length -gt 4 -and $w.EndsWith('ies')) { $w = $w.Substring(0, $w.Length - 3) + 'y' }
+        elseif ($w.Length -gt 3 -and $w.EndsWith('s') -and -not $w.EndsWith('ss')) { $w = $w.Substring(0, $w.Length - 1) }
+        if ($w.Length -gt 4 -and $w.EndsWith('e')) { $w = $w.Substring(0, $w.Length - 1) }
+        $set[$w] = $true
+    }
+    , @($set.Keys)
+}
+
+function Get-ProbeSimilarity {
+    <# 0..1: Dice coefficient of the two texts' content words. 1 = the same words. #>
+    param([AllowEmptyString()][string]$A, [AllowEmptyString()][string]$B)
+    $wa = ConvertTo-ContentWords $A
+    $wb = ConvertTo-ContentWords $B
+    if (-not $wa.Count -or -not $wb.Count) { return 0.0 }
+    $setB = @{}; foreach ($w in $wb) { $setB[$w] = $true }
+    $common = 0; foreach ($w in $wa) { if ($setB.ContainsKey($w)) { $common++ } }
+    [double](2 * $common) / ($wa.Count + $wb.Count)
+}
+
+function Get-FlagComparisonQuestions {
+    <#
+    Every Question a Suggestion is checked against: all Catalog Questions, then
+    all Authored Questions, as @{ source; category_id; category_name; probe }.
+    Entries without a Probe are skipped; flags only warn, so odd shapes count
+    as nothing rather than failing the generation.
+    #>
+    param($Data)
+    $out = New-Object System.Collections.Generic.List[object]
+    if (-not $Data) { return , @() }
+    $names = @{}
+    $catalog = $Data.Catalog
+    if ($catalog) {
+        foreach ($c in @($catalog.categories)) {
+            if (-not $c) { continue }
+            $name = if ($c.displayName) { [string]$c.displayName } else { [string]$c.name }
+            $names[[string]$c.id] = $name
+            foreach ($q in @($c.questions)) {
+                if ($q -and $q.probe -and -not (Test-IsAuthoredQuestion $q)) {
+                    $out.Add(@{ source = 'catalog'; category_id = [string]$c.id; category_name = $name; probe = [string]$q.probe })
+                }
+            }
+        }
+    }
+    foreach ($q in @($Data.AuthoredQuestions)) {
+        if (-not $q -or $q -is [string] -or $q -is [ValueType] -or -not $q.probe) { continue }
+        $cid = [string]$q.category_id
+        $name = if ($names.ContainsKey($cid)) { $names[$cid] } elseif ($q.category_name) { [string]$q.category_name } else { $cid }
+        $out.Add(@{ source = 'authored'; category_id = $cid; category_name = $name; probe = [string]$q.probe })
+    }
+    , $out.ToArray()
+}
+
+function Get-SuggestionFlags {
+    <#
+    The flags for one Probe (see the notes above): at most one duplicate flag
+    (the closest match) first, then one risky flag per topic. -Comparison
+    defaults to Get-FlagComparisonQuestions $Data; pass it when flagging
+    several Suggestions so it is built once.
+    #>
+    param($Data, [AllowEmptyString()][string]$Probe, $Comparison)
+    if ($null -eq $Comparison) { $Comparison = Get-FlagComparisonQuestions $Data }
+    $flags = New-Object System.Collections.Generic.List[object]
+    $best = $null; $bestScore = 0.0
+    foreach ($q in @($Comparison)) {
+        if (-not $q) { continue }
+        $s = Get-ProbeSimilarity $Probe $q.probe
+        if ($s -gt $bestScore) { $best = $q; $bestScore = $s }
+    }
+    if ($best -and $bestScore -ge $Script:DuplicateThreshold) {
+        $where = if ($best.source -eq 'authored') { 'one of your Authored Questions' } else { 'a Catalog Question' }
+        $flags.Add(@{ kind = 'duplicate'; source = $best.source; category_id = $best.category_id
+                      category_name = $best.category_name; match = $best.probe; score = [Math]::Round($bestScore, 2)
+                      reason = ('Close to {0} ({1}): "{2}"' -f $where, $best.category_name, $best.probe) })
+    }
+    foreach ($f in (Get-RiskyTopicFlags $Probe)) { $flags.Add($f) }
+    $flags.ToArray()   # unrolled: callers wrap the call in @()
+}
+
 function Add-SuggestionFlags {
     <#
-    Hook for ticket 04: sets each Suggestion's .flags (an array of
-    @{ kind; reason }). Today it leaves them empty. Called once, when the
-    Suggestions arrive, before the review dialog shows them.
+    Sets each Suggestion's .flags (see Get-SuggestionFlags). Called once, when
+    the Suggestions arrive, before the review dialog shows them.
     #>
     param($Data, [object[]]$Suggestions)
-    foreach ($s in @($Suggestions)) { if ($s -and $null -eq $s.flags) { $s.flags = @() } }
+    $cmp = Get-FlagComparisonQuestions $Data
+    foreach ($s in @($Suggestions)) {
+        if (-not $s) { continue }
+        try { $s.flags = @(Get-SuggestionFlags -Data $Data -Probe ([string]$s.probe) -Comparison $cmp) }
+        catch {
+            $s.flags = @()
+            if (Get-Command Write-TrueHireLog -ErrorAction SilentlyContinue) {
+                Write-TrueHireLog -Level WARN -Source 'Generate' -Message ('flag check failed: {0}' -f $_.Exception.Message)
+            }
+        }
+    }
 }
 
 function Start-QuestionGeneration {
