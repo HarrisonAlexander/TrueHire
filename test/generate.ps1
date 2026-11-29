@@ -303,6 +303,26 @@ Check 'Accept saves the edited Suggestion as an Authored Question and adds a cop
             $onDisk -and $c.Probe.IsReadOnly -and $c.Accept.Visibility -eq 'Collapsed' -and $c.State.Text -match 'Accepted') ("aq={0} kq={1} disk={2}" -f [bool]$aq, @($kq).Count, $onDisk)
 }
 
+Check 'when kits.json cannot be saved, the Kit in memory is left as it was and the card says so' {
+    Use-Model 'gen-good'
+    $u = (New-GenerateWindow -Data $data -CategoryId 'Problem_Solving' -KitId $kit.id).Ui
+    Run-Dialog $u
+    $k = Get-KitById $data $kit.id
+    $before = $k | ConvertTo-Json -Depth 12
+    $savedPath = $Script:KitsPath
+    $blocked = Join-Path $tmpData 'kits-blocked.json'
+    New-Item -ItemType Directory -Path $blocked -Force | Out-Null   # a folder where the file should be: the save fails
+    $Script:KitsPath = $blocked
+    try {
+        $c = @($u.Cards.Values)[0]
+        Click $c.Accept
+    } finally { $Script:KitsPath = $savedPath }
+    $after = (Get-KitById $data $kit.id) | ConvertTo-Json -Depth 12
+    $aq = @($data.AuthoredQuestions) | Where-Object { $_.probe -eq $c.Probe.Text }
+    Expect ($after -eq $before -and $aq -and -not $u.KitChanged -and $c.State.Text -match 'could not be added to this kit' -and
+            $c.State.Text -match 'unchanged') ("same={0} aq={1} changed={2} '{3}'" -f ($after -eq $before), [bool]$aq, $u.KitChanged, $c.State.Text)
+}
+
 Check 'Reject discards the Suggestion: it leaves the list and is never saved' {
     $u = $Script:DlgUi
     $c = @($u.Cards.Values)[1]

@@ -348,13 +348,19 @@ function Approve-GenerateSuggestion {
     [void]$Ui.Accepted.Add($aq)
     $where = 'Saved as an Authored Question'
     if ($Ui.Kit -and $Ui.AddToKit.IsChecked) {
+        # Snapshot the Kit's category list and each bucket's question list, so a
+        # failed save can put memory back the way kits.json still has it.
+        $undo = @(foreach ($b in @($Ui.Kit.categories)) { if ($b) { @{ Bucket = $b; Questions = $b.questions } } })
+        $undoCats = $Ui.Kit.categories
         try {
             [void](Add-AuthoredQuestionToKit -Kit $Ui.Kit -Question $aq)
-            Save-Kits $Ui.Data
+            Save-Kits $Ui.Data -ThrowOnError
             $Ui.KitChanged = $true
             $where += ' and added to this kit'
         } catch {
-            $where += ', but it could not be added to this kit: ' + $_.Exception.Message
+            $Ui.Kit.categories = $undoCats
+            foreach ($u in $undo) { $u.Bucket.questions = $u.Questions }
+            $where += (', but it could not be added to this kit because the kit could not be saved ({0}). The kit is unchanged' -f $_.Exception.Message.TrimEnd('.'))
         }
     }
     $c.Accepted = $true

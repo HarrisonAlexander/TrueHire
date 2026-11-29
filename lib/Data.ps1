@@ -115,8 +115,11 @@ function Write-JsonFile {
     the ConvertFrom-Json metadata trap while still emitting [] for empty
     arrays. Non-array data (Settings hashtable, single objects) passes
     straight through.
+
+    -ThrowOnError re-throws after logging, for a caller that must undo its
+    in-memory change when the save fails (Approve-GenerateSuggestion).
     #>
-    param([string]$Path, $Data)
+    param([string]$Path, $Data, [switch]$ThrowOnError)
     try {
         if ($null -eq $Data) {
             $json = 'null'
@@ -135,6 +138,7 @@ function Write-JsonFile {
         if (Get-Command Set-ShellStatus -ErrorAction SilentlyContinue) {
             Set-ShellStatus -Text ("Failed to save {0}: {1}" -f $name, $_.Exception.Message) -Level ERROR
         }
+        if ($ThrowOnError) { throw }
     }
 }
 
@@ -975,7 +979,7 @@ function Load-TrueHireData {
 }
 
 function Save-Jobs       { param($Data) Write-JsonFile $Script:JobsPath       $Data.Jobs }
-function Save-Kits       { param($Data) Write-JsonFile $Script:KitsPath       $Data.Kits }
+function Save-Kits       { param($Data, [switch]$ThrowOnError) Write-JsonFile $Script:KitsPath $Data.Kits -ThrowOnError:$ThrowOnError }
 function Save-Candidates { param($Data) Write-JsonFile $Script:CandidatesPath $Data.Candidates }
 function Save-Settings   { param($Data) Write-JsonFile $Script:SettingsPath   $Data.Settings }
 
