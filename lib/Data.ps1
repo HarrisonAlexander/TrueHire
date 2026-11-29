@@ -654,21 +654,22 @@ function Sync-CandidateLegacyRatings {
 # an in-memory COPY (Get-CatalogWithAuthored), so $Data.Catalog, exports,
 # migrations and data\categories.json stay the shipped Catalog. A Kit that
 # uses one stores its own copy of the text, so deleting never changes a Kit.
-# Any problem reading the file is a WARN log line and the file is ignored -
-# the app must always start.
+# A missing file is the normal fresh-install state (INFO). Any problem reading
+# a file that is there is a WARN log line and the file is ignored - the app
+# must always start.
 # ---------------------------------------------------------------------------
 $Script:AuthoredFormat  = 'truehire.authored-questions'
 $Script:AuthoredVersion = 1
 $Script:AuthoredWarned  = @{}
 
 function _WarnAuthored {
-    param([string]$Message, [string]$OnceKey)
+    param([string]$Message, [string]$OnceKey, [string]$Level = 'WARN')
     if ($OnceKey) {
         if ($Script:AuthoredWarned.ContainsKey($OnceKey)) { return }
         $Script:AuthoredWarned[$OnceKey] = $true
     }
     if (Get-Command Write-TrueHireLog -ErrorAction SilentlyContinue) {
-        Write-TrueHireLog -Level WARN -Source 'AuthoredQuestions' -Message $Message
+        Write-TrueHireLog -Level $Level -Source 'AuthoredQuestions' -Message $Message
     }
 }
 
@@ -711,15 +712,17 @@ function _ReadAuthoredDocument {
 function Read-AuthoredQuestions {
     <#
     Returns the valid Questions from the Authored Questions file, oldest first
-    (emitted one by one - wrap the call in @()). A missing, empty, corrupt,
-    wrong-format or newer-version file yields nothing plus a WARN log line.
-    A Question missing a required field is skipped with a WARN.
+    (emitted one by one - wrap the call in @()). A missing file (the normal
+    state until the first Question is accepted) yields nothing plus one INFO
+    log line. An empty, corrupt, wrong-format or newer-version file yields
+    nothing plus a WARN log line. A Question missing a required field is
+    skipped with a WARN.
     #>
     param([string]$Path = $Script:AuthoredQuestionsPath)
 
     $r = _ReadAuthoredDocument $Path
     if ($r.Problem -eq 'missing') {
-        _WarnAuthored ("Authored Questions file not found, ignored: {0}" -f $Path) -OnceKey ("missing|{0}" -f $Path)
+        _WarnAuthored ("No Authored Questions file yet (none accepted): {0}" -f $Path) -OnceKey ("missing|{0}" -f $Path) -Level INFO
         return
     }
     if ($r.Problem) {
@@ -782,10 +785,7 @@ function Save-AuthoredQuestions {
         if (Get-Command Write-TrueHireLog -ErrorAction SilentlyContinue) {
             Write-TrueHireLog -Level ERROR -Source 'Save-AuthoredQuestions' -Message $err.Message -Exception $err
         }
-        if (Get-Command Set-ShellStatus -ErrorAction SilentlyContinue) {
-            Set-ShellStatus -Text ("Failed to save authored questions: {0}" -f $err.Message) -Level ERROR
-        }
-        throw
+        throw   # the calling view tells the manager (data layer stays UI-free)
     }
 }
 

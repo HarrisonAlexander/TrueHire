@@ -50,17 +50,23 @@ breaking change gets `version: 2`.
 
 ## Code
 
-All in `lib\Data.ps1`:
+The file itself is handled in `lib\Data.ps1`:
 
-- `Read-AuthoredQuestions` reads the file. A missing, empty, corrupt, wrong-format or newer-version file yields no
-  Questions and a WARN line in the log; the app always starts. A Question missing a required field is skipped.
+- `Read-AuthoredQuestions` reads the file. A missing file is the normal state until the first Question is accepted:
+  it yields no Questions and one INFO line in the log. An empty, corrupt, wrong-format or newer-version file yields
+  no Questions and a WARN line; the app always starts. A Question missing a required field is skipped.
 - `Add-AuthoredQuestion` and `Remove-AuthoredQuestion` change `$Data.AuthoredQuestions` and save.
 - `Save-AuthoredQuestions` replaces the whole file atomically (temp file, then `File.Replace`), so a crash never
   leaves half a file. If the existing file can't be read as this format, it is first copied to
-  `authored-questions.json.corrupt-<timestamp>`, so nothing is silently lost.
+  `authored-questions.json.corrupt-<timestamp>`, so nothing is silently lost. On failure it logs and throws; the
+  calling view tells the manager.
 - `Get-CatalogWithAuthored` merges the Questions into an in-memory copy of the Catalog for the Catalog screens.
   `data\categories.json` and `$Data.Catalog` are never modified, and the `.truehire.zip` export does not include
   Authored Questions.
+
+Copying a Question into a Kit lives with the Kit editor in `views\InterviewKits.ps1`: `New-AuthoredKitQuestion`
+builds the kit-question and `Add-AuthoredQuestionToKit` appends it to the right Kit Category. The Question Library
+(`views\QuestionLibrary.ps1`) and the AI review dialog (`views\GenerateQuestions.ps1`) call the functions above.
 
 ## Lifecycle
 

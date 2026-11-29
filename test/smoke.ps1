@@ -607,11 +607,11 @@ $aqCheck = {
     else     { Write-Host ("  FAIL {0} {1}" -f $Label, $Detail) -ForegroundColor Red }
 }
 $aqLogHas = {
-    param([string]$Needle)
+    param([string]$Needle, [string]$Level = 'WARN')
     $lp = Get-TrueHireLogPath
     if (-not (Test-Path -LiteralPath $lp)) { return $false }
     foreach ($ln in [System.IO.File]::ReadAllLines($lp)) {
-        if ($ln -match '\[WARN' -and $ln.Contains($Needle)) { return $true }
+        if ($ln -match ('\[' + $Level) -and $ln.Contains($Needle)) { return $true }
     }
     return $false
 }
@@ -678,9 +678,15 @@ try {
     }
     & $aqCheck $catalogUntouched 'in-memory shipped Catalog is not modified by the merge' ''
 
-    # --- missing / empty / corrupt / wrong format / newer version: ignored + warned
+    # --- missing: the normal fresh-install state, ignored and logged at INFO (not WARN)
+    $aqMissing = Join-Path $aqDir 'aq-missing.json'
+    $got = $null; $threw = $null
+    try { $got = @(Read-AuthoredQuestions -Path $aqMissing) } catch { $threw = $_.Exception.Message }
+    & $aqCheck (-not $threw -and $got.Count -eq 0 -and (& $aqLogHas $aqMissing 'INFO') -and -not (& $aqLogHas $aqMissing 'WARN')) `
+        'missing Authored Questions file is ignored and logged at INFO, not WARN' ("threw='{0}' count={1}" -f $threw, @($got).Count)
+
+    # --- empty / corrupt / wrong format / newer version: ignored + warned
     $aqBadCases = [ordered]@{
-        'missing'     = $null
         'empty'       = ''
         'corrupt'     = '{not json'
         'wrongformat' = '{"format":"something.else","version":1,"questions":[]}'
