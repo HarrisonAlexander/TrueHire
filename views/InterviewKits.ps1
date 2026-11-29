@@ -1322,13 +1322,25 @@ function Add-AuthoredQuestionToKit {
     <#
     Appends a copy of a stored Authored Question (as returned by
     Add-AuthoredQuestion / read from the file: id, category_id, probe, guide)
-    to the Kit Category named by its category_id, creating the bucket from the
-    Catalog if the Kit doesn't have it yet. Returns the new kit-question.
-    Does NOT save - the caller calls Save-Kits once after adding a batch.
+    to the Kit Category for its category_id, creating the bucket from the
+    Catalog if the Kit doesn't have it yet. An older Kit may key that Category
+    by its name instead of its Catalog id (Get-GenerateCategory accepts both);
+    the copy then goes into that existing bucket, never a duplicate one.
+    Returns the new kit-question. Does NOT save - the caller calls Save-Kits
+    once after adding a batch.
     #>
-    param([Parameter(Mandatory)] $Kit, [Parameter(Mandatory)] $Question)
+    param([Parameter(Mandatory)] $Kit, [Parameter(Mandatory)] $Question, $Data = $Script:ShellData)
     $newQ = New-AuthoredKitQuestion -AuthoredId ([string]$Question.id) -Probe ([string]$Question.probe) -Guide ([string]$Question.guide)
-    _AppendToKitCategory $Kit ([string]$Question.category_id) $newQ
+    $catId = [string]$Question.category_id
+    $buckets = @($Kit.categories | Where-Object { $_ })
+    if (-not ($buckets | Where-Object { [string]$_.id -eq $catId })) {
+        $byName = $buckets | Where-Object {
+            $hit = Get-GenerateCategory $Data ([string]$_.id)
+            $hit -and [string]$hit.id -eq $catId
+        } | Select-Object -First 1
+        if ($byName) { $catId = [string]$byName.id }
+    }
+    _AppendToKitCategory $Kit $catId $newQ
     return $newQ
 }
 

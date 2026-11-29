@@ -323,6 +323,19 @@ Check 'when kits.json cannot be saved, the Kit in memory is left as it was and t
             $c.State.Text -match 'unchanged') ("same={0} aq={1} changed={2} '{3}'" -f ($after -eq $before), [bool]$aq, $u.KitChanged, $c.State.Text)
 }
 
+Check 'from an older Kit whose Category id is the Category name, the accepted copy goes into that Category' {
+    Use-Model 'gen-good'
+    $oldKit = New-InterviewKit -JobReqId $job.id -Name 'Older Kit'
+    $oldKit.categories = @([pscustomobject]@{ id = [string]$ps.name; name = [string]$ps.name; description = 'old'; custom = $false; weight = 1; questions = @() })
+    $data.Kits = @($data.Kits) + $oldKit
+    $u = (New-GenerateWindow -Data $data -CategoryId ([string]$ps.name) -KitId $oldKit.id).Ui
+    Run-Dialog $u
+    Click @($u.Cards.Values)[0].Accept
+    $cats = @($oldKit.categories)
+    Expect ($cats.Count -eq 1 -and @($cats[0].questions).Count -eq 1 -and @($cats[0].questions)[0].source -eq 'authored' -and $u.KitChanged) `
+        ("categories={0} ({1}) questions in first={2}" -f $cats.Count, (($cats | ForEach-Object id) -join ', '), @($cats[0].questions).Count)
+}
+
 Check 'Reject discards the Suggestion: it leaves the list and is never saved' {
     $u = $Script:DlgUi
     $c = @($u.Cards.Values)[1]
