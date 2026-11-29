@@ -1297,7 +1297,7 @@ function _KitBuilderQuestionText {
     }
     $tb.FontSize = 12.5
     $tb.TextWrapping = 'Wrap'
-    $tb.Foreground = (New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString('#2C3E50')))
+    $tb.Foreground = Get-ThemeBrush 'TextBody'
     return $tb
 }
 

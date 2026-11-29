@@ -40,10 +40,10 @@ $Script:GenerateXaml = @'
       <RowDefinition Height="*"/>
       <RowDefinition Height="Auto"/>
     </Grid.RowDefinitions>
-    <Border Grid.Row="0" Background="#0B2C45" Padding="20,14">
+    <Border Grid.Row="0" Background="{StaticResource TextPrimary}" Padding="20,14">
       <StackPanel>
         <TextBlock Foreground="White" FontSize="18" FontWeight="Bold" Text="Generate with AI"/>
-        <TextBlock Foreground="#CBDBEA" FontSize="12" TextWrapping="Wrap"
+        <TextBlock Foreground="{StaticResource BannerSubtext}" FontSize="12" TextWrapping="Wrap"
                    Text="Draft interview questions, then review each one: edit it, accept it or reject it. Nothing is kept until you accept it."/>
       </StackPanel>
     </Border>

@@ -31,10 +31,10 @@ $Script:SettingsXaml = @'
       <RowDefinition Height="*"/>
       <RowDefinition Height="Auto"/>
     </Grid.RowDefinitions>
-    <Border Grid.Row="0" Background="#0B2C45" Padding="20,14">
+    <Border Grid.Row="0" Background="{StaticResource TextPrimary}" Padding="20,14">
       <StackPanel>
         <TextBlock Foreground="White" FontSize="18" FontWeight="Bold" Text="Settings"/>
-        <TextBlock Foreground="#CBDBEA" FontSize="12" TextWrapping="Wrap"
+        <TextBlock Foreground="{StaticResource BannerSubtext}" FontSize="12" TextWrapping="Wrap"
                    Text="Choose how TrueHire reaches an AI to draft interview questions."/>
       </StackPanel>
     </Border>
@@ -74,7 +74,7 @@ $Script:SettingsXaml = @'
                 <ColumnDefinition Width="Auto"/>
                 <ColumnDefinition Width="Auto"/>
               </Grid.ColumnDefinitions>
-              <Border Grid.Column="0" Background="White" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="6" MinHeight="34">
+              <Border Grid.Column="0" Background="White" BorderBrush="{StaticResource FieldBorder}" BorderThickness="1" CornerRadius="6" MinHeight="34">
                 <PasswordBox x:Name="AiKeyInput" BorderThickness="0" Background="Transparent" Padding="10,7"
                              FontSize="13" Foreground="{StaticResource TextBody}" VerticalContentAlignment="Center"/>
               </Border>

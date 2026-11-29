@@ -39,6 +39,9 @@ $Script:WinResources = @'
   <SolidColorBrush x:Key="SidebarBg"       Color="#FFFFFF"/>
   <SolidColorBrush x:Key="SidebarHover"    Color="#EEF3FA"/>
   <SolidColorBrush x:Key="SidebarSelected" Color="#E1EEF9"/>
+  <SolidColorBrush x:Key="BannerSubtext"   Color="#CBDBEA"/>
+  <SolidColorBrush x:Key="FieldBorder"     Color="#CBD5E1"/>
+  <SolidColorBrush x:Key="StatusLink"      Color="#7E97AE"/>
 
   <!-- Banner gradient (used when the actual starry banner image fails to load) -->
   <LinearGradientBrush x:Key="BannerFallback" StartPoint="0,0" EndPoint="1,0">

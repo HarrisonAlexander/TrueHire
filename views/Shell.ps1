@@ -97,12 +97,12 @@ $Script:ShellXaml = @'
         <!-- Opens the Settings dialog (AI engine). See views\Settings.ps1. -->
         <Button x:Name="StatusSettingsLink" Grid.Column="1" Content="Settings"
                 Background="Transparent" BorderThickness="0" Padding="6,0"
-                Foreground="#7E97AE" Cursor="Hand" FontSize="11"
+                Foreground="{StaticResource StatusLink}" Cursor="Hand" FontSize="11"
                 VerticalAlignment="Center"/>
         <!-- Opens today's log in Notepad. See Open-TrueHireLog in lib\Logging.ps1. -->
         <Button x:Name="StatusLogLink" Grid.Column="2" Content="View log"
                 Background="Transparent" BorderThickness="0" Padding="6,0"
-                Foreground="#7E97AE" Cursor="Hand" FontSize="11"
+                Foreground="{StaticResource StatusLink}" Cursor="Hand" FontSize="11"
                 VerticalAlignment="Center"/>
         <TextBlock x:Name="StatusBuild" Grid.Column="3" Foreground="#7E97AE"
                    FontSize="11" VerticalAlignment="Center" Margin="14,0,0,0"

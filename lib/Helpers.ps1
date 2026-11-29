@@ -38,13 +38,22 @@ function Get-AuthoredStyle {
     }
 }
 
-function New-AuthoredBrush {
-    # Resolved from the app's theme resources; the literal is PillActiveFg's
-    # value, for when no Application exists yet.
+function Get-ThemeBrush {
+    <#
+    A Theme.ps1 brush by key (e.g. 'TextBody'). Loads the theme resources into
+    the Application first when they aren't there yet, so it also works before
+    any window exists (tests, early helpers).
+    #>
+    param([Parameter(Mandatory)][string]$Key)
     $app = [System.Windows.Application]::Current
-    $b = if ($app) { $app.TryFindResource((Get-AuthoredStyle).BrushKey) } else { $null }
-    if ($b) { return $b }
-    New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString('#2A8E54'))
+    $b = if ($app) { $app.TryFindResource($Key) } else { $null }
+    if (-not $b) { Initialize-TrueHireApp; $b = [System.Windows.Application]::Current.TryFindResource($Key) }
+    $b
+}
+
+function New-AuthoredBrush {
+    # The authored colour: the theme's PillActiveFg brush.
+    Get-ThemeBrush (Get-AuthoredStyle).BrushKey
 }
 
 function New-StatusPill {
