@@ -29,8 +29,9 @@ $env:TRUEHIRE_DATA_ROOT = $stage
 
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Xaml, System.Windows.Forms
 foreach ($f in 'lib\Logging','lib\Theme','lib\Data','lib\Export','lib\Helpers','lib\HtmlOutput','lib\ReportExcel',
+               'lib\Secrets','lib\Ai','lib\Generator',
                'views\Shell','views\Dashboard','views\JobReqs','views\InterviewKits','views\Candidates',
-               'views\Analytics','views\QuestionLibrary') {
+               'views\Analytics','views\QuestionLibrary','views\Settings','views\GenerateQuestions') {
     . (Join-Path $Script:RootDir ($f + '.ps1'))
 }
 

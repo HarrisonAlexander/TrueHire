@@ -37,6 +37,7 @@ Structured behavioral interviews are one of the most reliable ways to hire, but 
 - **Evaluations.** Rate each candidate category by category on a six-point evidence scale, with notes and a Select or Non-Select recommendation.
 - **Ranking.** See every candidate ranked within their requisition ("1st of 4") by weighted evidence, not gut feel.
 - **Print.** Produce interview handouts, candidate question sets and rating sheets from the same data, then save them as PDFs from the browser.
+- **AI question drafts (optional).** **Generate with AI** drafts new questions for a category. You review each one, edit it, and accept or reject it. Accepted questions become your own **authored** questions, reusable in any kit. See [AI question generation](#ai-question-generation).
 
 It needs no installer, no admin rights, no database and no third-party runtime. It uses only Windows PowerShell 5.1 and the WPF assemblies built into Windows, so it runs on locked-down corporate PCs and keeps every record on the local machine.
 
@@ -62,8 +63,8 @@ It needs no installer, no admin rights, no database and no third-party runtime. 
 |---|---|
 | **Dashboard** | See open requisitions, total candidates, interviews in progress and hires at a glance, plus the stage funnel, requisitions by status, recent activity and upcoming interviews. |
 | **Job Requisitions** | Manage requisitions in a filterable list. Edit details, cascade-delete a job with its kit and candidates (with an optional backup first), and export or import bundles for the whole workspace, a date range or a single requisition. |
-| **Interview Kits** | One kit per requisition. Choose **Build from Catalog** and tick the exact probes you want per category, write custom questions and categories, reorder sections, set **category weights**, preview the kit, and print the handout or the candidate question set. |
-| **Question Library** | Browse and search all 65 catalog questions and their interviewer guides, with no job or kit needed. |
+| **Interview Kits** | One kit per requisition. Choose **Build from Catalog** and tick the exact probes you want per category, write custom questions and categories, reorder sections, set **category weights**, use **Generate with AI** on a category, preview the kit, and print the handout or the candidate question set. |
+| **Question Library** | Browse and search all 65 catalog questions, plus your authored ones, and their interviewer guides, with no job or kit needed. **Generate with AI** drafts new ones for any category. |
 | **Candidates** | Filter by requisition and stage, sort by rank, and open a candidate to record the evaluation, notes, stage, interview date and recommendation. |
 | **Analytics** | Filter by date range, requisition, manager, department and stage. See applications over time, hires by requisition, the interview load per manager and time to hire, and export the report to Excel. |
 
@@ -105,6 +106,15 @@ TrueHire writes self-contained HTML files to `outputs/`. Each one has a **Print 
 | **Interview handout** | The interviewer's copy, with one question per page: the category, the probe, the interpretive guide and note lines. |
 | **Candidate question set** | A compact questions-only copy to hand to the candidate, without the scoring guidance. |
 | **Rating sheets** | A blank anchor grid for each interviewer, or a filled sheet with the evaluation and the recommendation. |
+
+## AI question generation
+
+AI is optional and only drafts interview questions. It never rates, scores, ranks or recommends candidates, and no candidate information is ever sent ([ADR 0001](docs/adr/0001-ai-never-judges-candidates.md)).
+
+1. **Choose an engine.** Click **Settings** in the status bar and pick one of five engines: the **Claude Code CLI** or **Codex CLI** already installed and signed in on your PC (no key needed), or an **Anthropic**, **OpenAI** or **OpenRouter** API key. Keys are encrypted with Windows DPAPI for your Windows account, stored apart from your data files, and never shown in full again. **Test** checks the engine.
+2. **Generate.** Click **Generate with AI** on a category in an interview kit, or in the Question Library, and choose how many questions to draft (1 to 10). TrueHire sends the category, its description, its catalog questions as style examples and, from a kit, the requisition title. The window stays responsive, you can cancel, and a request stops after two minutes.
+3. **Review.** Each draft is a suggestion you can edit, accept or reject. A suggestion that closely matches an existing question, or that touches a protected topic such as age, family, health, religion, nationality or race, is flagged with a warning. Flags never block you.
+4. **Keep.** Accepted questions are saved as **authored** questions. They appear in the Question Library and Build from Catalog with an **AUTHORED** label, and from a kit you can add them to that kit as well. The shipped catalog is never changed. The file format is in [`docs/authored-questions.md`](docs/authored-questions.md).
 
 ## Scoring
 
@@ -171,8 +181,14 @@ lib/
   HtmlOutput.ps1     printable handouts and rating sheets
   ReportExcel.ps1    optional ImportExcel-backed analytics workbook
   Export.ps1         .truehire.zip bundles: full, date-ranged, per requisition
+  Secrets.ps1        AI API keys, DPAPI-encrypted per Windows user
+  Ai.ps1             AI settings and background turns (runspace, 120 s deadline, cancel)
+  AiWorker.ps1       the five AI engines (two CLIs, three APIs)
+  Generator.ps1      Generate with AI: prompt, reply checks, one retry, flags
 views/
   Shell.ps1          main window + tab router
+  Settings.ps1       Settings dialog (AI engine)
+  GenerateQuestions.ps1  Generate with AI review dialog
   *.ps1              one XAML here-string + one Show-*View function per tab
 ```
 
@@ -198,6 +214,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\test\smoke.ps1
 
 # Windowed: boots the real shell, cycles every tab, and closes itself.
 powershell -NoProfile -ExecutionPolicy Bypass -File .\test\launch.ps1
+
+# AI question generation, against local fake engines only (no real AI call).
+powershell -NoProfile -ExecutionPolicy Bypass -File .\test\ai.ps1         # engines, keys, background turns, Settings
+powershell -NoProfile -ExecutionPolicy Bypass -File .\test\generate.ps1   # prompt, retry, deadline, cancel, review dialog
+powershell -NoProfile -ExecutionPolicy Bypass -File .\test\flags.ps1      # near-duplicate and risky-topic flags
 ```
 
 Run `smoke.ps1` after any change to a view or the library. Each check prints `OK` or `FAIL`, and a failure includes the script stack trace.
@@ -235,10 +256,10 @@ msiexec /i TrueHire-1.0.0.msi /qn ALLUSERS=1            # everyone (run elevated
 ├── data/                               question catalog, job titles, seeds, demo bundle
 ├── images/                             in-app banner and logo
 ├── assets/readme/                      README artwork (sources in assets/readme/source)
-├── test/                               smoke and launch tests
+├── test/                               smoke, launch and AI tests (fakes in test/fixtures)
 ├── tools/                              demo-data generator, screenshot capture, reset script
 ├── build/                              exe and MSI build scripts, launcher sources
-└── docs/                               scoring explainers, design specs and plans, screenshots
+└── docs/                               scoring explainers, ADRs, design specs and plans, screenshots
 ```
 
 ## Changelog and license

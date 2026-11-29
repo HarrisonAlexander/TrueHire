@@ -20,10 +20,17 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\test\ai.ps1
 
 # Generate with AI (prompt, reply checks, retry, deadline, cancel, review dialog) against fakes only
 powershell -NoProfile -ExecutionPolicy Bypass -File .\test\generate.ps1
+
+# Suggestion flags (near-duplicates, risky topics, false positives) against fakes only
+powershell -NoProfile -ExecutionPolicy Bypass -File .\test\flags.ps1
 ```
 
-Run `smoke.ps1` after any view or library change. There is no build step for the
-scripts and no unit-test framework.
+Run `smoke.ps1` after any view or library change, and the three AI scripts after
+any change to `lib/Ai*.ps1`, `lib/Secrets.ps1`, `lib/Generator.ps1`,
+`views/Settings.ps1` or `views/GenerateQuestions.ps1`. Each prints `OK`/`FAIL`
+per check and exits 1 on any failure. None of them makes a real AI call (see
+"AI layer" below). There is no build step for the scripts and no unit-test
+framework.
 
 ## Architecture
 
@@ -41,13 +48,24 @@ lib/Helpers.ps1      WPF builders (pills, avatars, charts), Get-CandidateScore,
 lib/HtmlOutput.ps1   printable HTML (handout, rating sheets)
 lib/ReportExcel.ps1  optional ImportExcel-backed Analytics export
 lib/Export.ps1       .truehire.zip export/import bundle
+lib/Secrets.ps1      AI API keys: DPAPI (CurrentUser) in <data>\ai-keys.json
+lib/Ai.ps1           AI settings, Engine status, Start-/Stop-/Wait-AiTurn
+                     (background runspace + DispatcherTimer), Start-UiPoll
+lib/AiWorker.ps1     the five Engines; self-contained, its TEXT runs inside
+                     each turn's runspace
 lib/Generator.ps1    Generate with AI: prompt, reply validation, one retry,
-                     one 120 s deadline (turns run via lib/Ai.ps1)
-views/GenerateQuestions.ps1  the Generate with AI review dialog
+                     one 120 s deadline (turns run via lib/Ai.ps1), and the
+                     Suggestion flags (near-duplicate, risky topic)
 views/Shell.ps1      main window + Show-View tab router (clears ContentHost,
-                     calls the matching Show-*View)
+                     calls the matching Show-*View); status-bar Settings link
+views/Settings.ps1   Settings dialog (AI section: Engine, model, keys, Test)
+views/GenerateQuestions.ps1  the Generate with AI review dialog
 views/*.ps1          one $Script:XxxXaml here-string + one Show-XxxView per tab
 ```
+
+`TrueHire.ps1` dot-sources `Secrets` → `Ai` → `Generator` after the other libs,
+and `Settings` / `GenerateQuestions` after the tab views. `tools/Capture-Screenshots.ps1`
+keeps its own copy of that list — update both.
 
 Views rebuild from scratch on every tab switch — cheap, and avoids stale-state
 bugs. Each tab switch routes through `Show-View 'TabXxx'`.
@@ -150,6 +168,119 @@ sort) and the Excel export. It was removed from the Dashboard and Analytics
 `Compute-Metrics` still returns `OverallMatchPct`/`RankedCandidates` because the
 Excel report and `smoke.ps1` consume them — leave them in place.
 
+## AI layer
+
+AI drafts interview Questions and nothing else. Two ADRs bound it; read them
+before changing anything here:
+
+- [ADR 0001](docs/adr/0001-ai-never-judges-candidates.md) — the AI never rates,
+  scores, ranks, compares or recommends Candidates. Generation sends **no**
+  Candidate data, and every AI output is a Suggestion that passes through the
+  review dialog before it is kept. No chat, no AI-set Weights.
+- [ADR 0002](docs/adr/0002-ai-lives-in-the-wpf-app.md) — the AI lives inside
+  this WPF app with its existing look (the web companion app was rejected).
+  Turns run off the UI thread, and this app is the only writer of every data
+  file, `authored-questions.json` included.
+
+### Engines
+Five Engines, all defined in one place, `Get-AiEngineDef` (lib/AiWorker.ps1) —
+add or change per-Engine behavior there, not with `switch` statements elsewhere:
+
+| Name | Kind | How it is reached |
+|---|---|---|
+| `claude_code` | cli | the locally installed, signed-in Claude Code CLI (`claude -p`, stream-json, no tools, no MCP, no saved session) |
+| `codex` | cli | the locally installed, signed-in Codex CLI (`codex exec --json`, read-only sandbox, shell disabled) |
+| `anthropic` | api | Anthropic Messages API with a saved key |
+| `openai` | api | OpenAI Chat Completions with a saved key |
+| `openrouter` | api | OpenRouter Chat Completions with a saved key |
+
+They are configured in the **Settings** dialog (views/Settings.ps1), opened from
+the "Settings" link in the status bar next to "View log". The chosen Engine and
+per-Engine models live in `settings.json → ai` (`Get-AiConfig` / `Set-AiConfig`,
+persisted on Save). `Get-AiEngineStatus` is fast: it finds CLIs
+(`Find-AiCli`: saved path, PATH, npm shims, known locations) and checks for a
+saved key, but never starts a CLI or touches the network. The **Test** button
+runs a `-Mode test` turn (CLI sign-in status / an authenticated API call) in the
+background. With no usable Engine, "Generate with AI" explains how to set one up
+and offers to open Settings (`Get-GenerateEngineProblem`).
+
+### Background turns: runspace + DispatcherTimer
+A turn can take up to two minutes, so it never runs on the UI thread:
+
+1. `New-AiTurnRequest` resolves everything **on the UI thread** — Engine, model,
+   CLI path, and the API key (decrypted only here, held in memory only).
+2. `Start-AiTurn` opens a fresh runspace, loads the **text** of
+   lib/AiWorker.ps1 into it, and runs `Invoke-AiWorker` with `BeginInvoke`. It
+   returns a job at once. AiWorker.ps1 must stay self-contained: no other
+   TrueHire function exists in that runspace.
+3. With `-OnComplete`, `Start-UiPoll` starts a `DispatcherTimer` on the calling
+   thread that polls `Get-AiTurnResult` (150 ms) and calls
+   `OnComplete($Result, $Context)` exactly once, **on the UI thread**, so the
+   handler can touch controls directly. State rides on the timer's `.Tag` and
+   per-call data on `-Context` — no `.GetNewClosure()` (gotcha 2).
+4. Every turn stops at **120 s** (`$Script:AiDefaultTimeoutSec`) and can be
+   cancelled (`Stop-AiTurn`: kills the CLI process tree or aborts the HTTP
+   request). Either way OnComplete still fires once, with `Status = 'timeout'`
+   or `'cancelled'`. A stopped runspace is disposed off the UI thread by
+   `_AiReleaseJob` (a tiny compiled thread-pool helper), so Cancel never blocks.
+
+Result shape: `{ Status = ok|error|timeout|cancelled; Text; Error; Model; Usage; Engine }`.
+`Error` is plain English. `Wait-AiTurn` is the blocking form for tests.
+
+### Key storage
+API keys live in `<data folder>\ai-keys.json` (lib/Secrets.ps1), **beside but
+never inside** the data JSON files, so they are not in `settings.json` and not in
+`.truehire.zip` exports. Each value is DPAPI-encrypted for the current Windows
+user (`ProtectedData`, scope `CurrentUser`, app-specific entropy — changing the
+entropy orphans every saved key). A copied data folder reads as "no key" for
+another user or PC. Plaintext leaves Secrets.ps1 only through `Get-AiKey`,
+called by `New-AiTurnRequest`; the UI shows `Get-AiKeyMasked` (dots + last 4)
+with Replace / Remove and never the full key again. **Never log a key, put one
+in an error message, or write it to any other file.** `$Script:AiTestBaseUrl` is
+a test-only seam that honors loopback URLs only, so a decrypted key can only go
+to the real provider or a fake on this PC.
+
+### Generate → review → flags
+1. **Launch.** "Generate with AI" on each Catalog Category header in the Kit
+   editor (Category fixed, the Requisition title sent for context, Kit id
+   passed) or in the Question Library (any Category, no Kit). Custom
+   kit-local Categories get no button.
+2. **Generate** (lib/Generator.ps1). `New-QuestionGenerationPrompt` sends the
+   Category name, description, its Catalog Questions as style examples, the
+   Requisition title if any, and the count (1–10) — nothing about Candidates.
+   `ConvertFrom-SuggestionReply` requires JSON with a non-empty probe and guide
+   per item; a malformed reply gets **exactly one** retry. The whole
+   generation, retry included, shares **one** 120 s deadline
+   (`Step-QuestionGeneration` drives it through the same `Start-UiPoll`).
+3. **Flags.** `Add-SuggestionFlags` runs once when the Suggestions arrive:
+   near-duplicate (content-word Dice similarity ≥ `$Script:DuplicateThreshold`
+   against every Catalog **and** Authored Question) and risky topic
+   (word-boundary regexes for protected characteristics; everyday words like
+   "health" or "race" only hit in phrases about the person). Deterministic,
+   local, no AI call. Flags **warn and never block**.
+4. **Review** (views/GenerateQuestions.ps1). Each Suggestion is a card with
+   editable Probe and Guide, its flag lines, and Accept / Reject. Accept →
+   `Add-AuthoredQuestion` (the edited text; id `aq-` + the Suggestion's 8 hex,
+   so a double accept can't duplicate). From a Kit with "Also add accepted
+   questions to this kit" ticked, a copy also goes into that Kit Category.
+   Reject discards; nothing is saved.
+
+### Authored Questions ownership
+This app is the **only** writer of `authored-questions.json` (ADR 0002); see
+"Authored Questions" under Data model invariants and
+[docs/authored-questions.md](docs/authored-questions.md) for the format. The
+generator never writes it; only an Accept in the review dialog (or a delete in
+the Question Library) does.
+
+### Tests
+`test/ai.ps1` (Engines, keys, turns, Settings dialog), `test/generate.ps1`
+(prompt, reply checks, retry, deadline, cancel, review dialog) and
+`test/flags.ps1` (duplicates, every risky topic, false-positive phrases) run
+against fakes in `test/fixtures/`: `fake-claude.ps1` / `fake-codex.ps1` stand in
+for the CLIs (via the saved CLI path) and `FakeProvider.ps1` is a loopback HTTP
+stand-in for the three APIs (via `$Script:AiTestBaseUrl`). Each uses a throwaway
+`TRUEHIRE_DATA_ROOT`. **No test may make a real AI call.**
+
 ## PowerShell + WPF gotchas (with reproductions)
 
 These patterns look reasonable but bite under PowerShell 5.1 + WPF.
@@ -218,6 +349,18 @@ on submit/delete) and safe to remove once the workflow is trusted.
 
 ## Recent changes
 
+- **AI question generation:** "Generate with AI" in the Kit editor (per Catalog
+  Category) and the Question Library drafts Questions with one of five Engines
+  (Claude Code CLI, Codex CLI, Anthropic / OpenAI / OpenRouter API key), chosen
+  in the new Settings dialog (status-bar link). Turns run in a background
+  runspace with a 120 s deadline and Cancel; keys are DPAPI-encrypted in
+  `ai-keys.json`. Suggestions carry near-duplicate and risky-topic flags and
+  are edited, accepted or rejected in a review dialog; accepted ones become
+  Authored Questions (`authored-questions.json`, owned by this app) and can be
+  copied into the Kit. New: lib/Secrets.ps1, lib/Ai.ps1, lib/AiWorker.ps1,
+  lib/Generator.ps1, views/Settings.ps1, views/GenerateQuestions.ps1, ADRs 0001
+  and 0002, and test/ai.ps1, test/generate.ps1, test/flags.ps1. The existing
+  look is unchanged apart from the new controls. See "AI layer" above.
 - **Category weights:** kit categories now carry a relative `weight` (default 1).
   `Get-CandidateScore` takes an optional `-Data` and computes a weighted mean of
   per-category scores, renormalized across rated categories. Authored in the kit
