@@ -41,6 +41,10 @@ $Script:KitsPath       = Join-Path $Script:UserDataDir 'kits.json'
 $Script:CandidatesPath = Join-Path $Script:UserDataDir 'candidates.json'
 $Script:SettingsPath   = Join-Path $Script:UserDataDir 'settings.json'
 
+# The manager's Authored Questions (docs/authored-questions.md). v1 is the only
+# writer (ADR 0002). Absent until the first Question is accepted.
+$Script:AuthoredQuestionsPath = Join-Path $Script:UserDataDir 'authored-questions.json'
+
 $Script:CategoriesPath = Join-Path $Script:SeedDir 'categories.json'
 $Script:PositionsPath  = Join-Path $Script:SeedDir 'positions.json'
 
@@ -255,8 +259,12 @@ function _MigrateKit {
     Idempotent: a question that already has a non-null probe field AND an
     id field is left alone. The new shape per question:
         id           # opaque, stable, e.g. "kq-9f3a2b71"
-        source       # "catalog" | "custom"
-        catalogIndex # int or $null
+        source       # "catalog" | "custom" | "authored"
+        catalogIndex # int, or $null for custom and authored questions
+        authoredId   # "authored" only: the aq- id of the Authored Question
+                     # (authored-questions.json) it was copied from.
+                     # Provenance only - the kit keeps its own text and is
+                     # never re-synced if the Authored Question is deleted.
         probe        # kit-local probe text
         guide        # kit-local scoring guide
 
@@ -633,6 +641,311 @@ function Sync-CandidateLegacyRatings {
     }
 }
 
+# ---------------------------------------------------------------------------
+# Authored Questions - the manager's own Questions, accepted from AI
+# Suggestions (GLOSSARY.md). Stored in <data folder>\authored-questions.json,
+# format in docs\authored-questions.md. v1 is the only writer (ADR 0002).
+#
+# They are never written into the Catalog: the Catalog screens merge them into
+# an in-memory COPY (Get-CatalogWithAuthored), so $Data.Catalog, exports,
+# migrations and data\categories.json stay the shipped Catalog. A Kit that
+# uses one stores its own copy of the text, so deleting never changes a Kit.
+# Any problem reading the file is a WARN log line and the file is ignored -
+# the app must always start.
+# ---------------------------------------------------------------------------
+$Script:AuthoredFormat  = 'truehire.authored-questions'
+$Script:AuthoredVersion = 1
+$Script:AuthoredWarned  = @{}
+
+function _WarnAuthored {
+    param([string]$Message, [string]$OnceKey)
+    if ($OnceKey) {
+        if ($Script:AuthoredWarned.ContainsKey($OnceKey)) { return }
+        $Script:AuthoredWarned[$OnceKey] = $true
+    }
+    if (Get-Command Write-TrueHireLog -ErrorAction SilentlyContinue) {
+        Write-TrueHireLog -Level WARN -Source 'AuthoredQuestions' -Message $Message
+    }
+}
+
+function _ReadAuthoredDocument {
+    <#
+    Parses the file. Returns @{ Doc = <parsed object or $null>; Problem = <why
+    it can't be used, or $null> }. 'Missing' is its own Problem so callers can
+    tell "nothing there yet" from "something there we can't read".
+    #>
+    param([string]$Path)
+    if (-not $Path -or -not (Test-Path -LiteralPath $Path)) { return @{ Doc = $null; Problem = 'missing' } }
+    $text = $null
+    try {
+        $fs = [System.IO.File]::Open($Path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
+        try {
+            $sr = New-Object System.IO.StreamReader($fs, [System.Text.Encoding]::UTF8, $true)
+            $text = $sr.ReadToEnd()
+        } finally { $fs.Dispose() }
+    } catch {
+        return @{ Doc = $null; Problem = ("could not be read ({0})" -f $_.Exception.Message) }
+    }
+    if ([string]::IsNullOrWhiteSpace($text)) { return @{ Doc = $null; Problem = 'is empty' } }
+    $doc = $null
+    try { $doc = $text | ConvertFrom-Json -ErrorAction Stop } catch {
+        return @{ Doc = $null; Problem = ("is not valid JSON ({0})" -f $_.Exception.Message) }
+    }
+    if (-not $doc -or $doc -is [System.Array] -or [string]$doc.format -ne $Script:AuthoredFormat) {
+        return @{ Doc = $null; Problem = 'has an unknown format' }
+    }
+    $ver = 0
+    if (-not [int]::TryParse([string]$doc.version, [ref]$ver) -or $ver -lt 1) {
+        return @{ Doc = $null; Problem = 'has no valid version' }
+    }
+    if ($ver -gt $Script:AuthoredVersion) {
+        return @{ Doc = $null; Problem = ("is version {0}, newer than this app reads ({1})" -f $ver, $Script:AuthoredVersion) }
+    }
+    return @{ Doc = $doc; Problem = $null }
+}
+
+function Read-AuthoredQuestions {
+    <#
+    Returns the valid Questions from the Authored Questions file, oldest first
+    (emitted one by one - wrap the call in @()). A missing, empty, corrupt,
+    wrong-format or newer-version file yields nothing plus a WARN log line.
+    A Question missing a required field is skipped with a WARN.
+    #>
+    param([string]$Path = $Script:AuthoredQuestionsPath)
+
+    $r = _ReadAuthoredDocument $Path
+    if ($r.Problem -eq 'missing') {
+        _WarnAuthored ("Authored Questions file not found, ignored: {0}" -f $Path) -OnceKey ("missing|{0}" -f $Path)
+        return
+    }
+    if ($r.Problem) {
+        _WarnAuthored ("Authored Questions file {0}; ignored: {1}" -f $r.Problem, $Path)
+        return
+    }
+    foreach ($q in @($r.Doc.questions)) {
+        if ($null -eq $q) { continue }
+        $ok = $true
+        foreach ($f in 'id','category_id','probe','guide') {
+            if (-not ($q.PSObject.Properties[$f]) -or [string]::IsNullOrWhiteSpace([string]$q.$f)) { $ok = $false }
+        }
+        if (-not $ok) {
+            _WarnAuthored ("Authored Question '{0}' is missing a required field, skipped: {1}" -f [string]$q.id, $Path)
+            continue
+        }
+        $q
+    }
+}
+
+function Save-AuthoredQuestions {
+    <#
+    Replaces the whole file atomically: writes a temp file next to it, then
+    File.Replace (or File.Move for the first save), so a crash mid-write never
+    leaves half a file. UTF-8 without BOM. If the existing file can't be read
+    as this format (corrupt, foreign or a newer version) it is first copied to
+    <name>.corrupt-<timestamp> so nothing the manager had is silently lost.
+    Throws on failure (after logging) so the caller can keep its in-memory
+    state unchanged.
+    #>
+    param([object[]]$Questions, [string]$Path = $Script:AuthoredQuestionsPath)
+
+    $doc = [ordered]@{
+        format    = $Script:AuthoredFormat
+        version   = $Script:AuthoredVersion
+        questions = @($Questions | Where-Object { $null -ne $_ })
+    }
+    $json = ConvertTo-Json -InputObject $doc -Depth 12
+    $tmp = '{0}.tmp-{1}' -f $Path, [guid]::NewGuid().ToString('N').Substring(0,8)
+    try {
+        $dir = Split-Path -Parent $Path
+        if ($dir -and -not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
+        $exists = Test-Path -LiteralPath $Path
+        if ($exists) {
+            $existing = _ReadAuthoredDocument $Path
+            if ($existing.Problem -and $existing.Problem -ne 'is empty') {
+                $bak = '{0}.corrupt-{1}' -f $Path, (Get-Date).ToString('yyyyMMddHHmmss')
+                Copy-Item -LiteralPath $Path -Destination $bak -Force
+                _WarnAuthored ("Authored Questions file {0}; kept a copy at {1} before saving." -f $existing.Problem, $bak)
+            }
+        }
+        [System.IO.File]::WriteAllText($tmp, $json, (New-Object System.Text.UTF8Encoding($false)))
+        # NullString: a plain $null becomes '' for a .NET string argument,
+        # which File.Replace rejects as an illegal backup path.
+        if ($exists) { [System.IO.File]::Replace($tmp, $Path, [System.Management.Automation.Language.NullString]::Value) }
+        else         { [System.IO.File]::Move($tmp, $Path) }
+    } catch {
+        $err = $_.Exception
+        if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
+        if (Get-Command Write-TrueHireLog -ErrorAction SilentlyContinue) {
+            Write-TrueHireLog -Level ERROR -Source 'Save-AuthoredQuestions' -Message $err.Message -Exception $err
+        }
+        if (Get-Command Set-ShellStatus -ErrorAction SilentlyContinue) {
+            Set-ShellStatus -Text ("Failed to save authored questions: {0}" -f $err.Message) -Level ERROR
+        }
+        throw
+    }
+}
+
+function Add-AuthoredQuestion {
+    <#
+    Accepts one Question as an Authored Question: appends it (oldest first) to
+    $Data.AuthoredQuestions and saves the file. Returns the stored Question
+    (id, category_id, category_name, probe, guide, accepted_at[, suggestion]).
+
+    -Suggestion is the Suggestion as accepted (hashtable or object), stored
+    as a record only. If it has an id 'sg-xxxxxxxx' the Question's id is
+    'aq-xxxxxxxx', and accepting the same Suggestion twice returns the
+    existing Question instead of adding a duplicate.
+
+    Throws if the Category isn't in the Catalog, the Probe or Guide is blank,
+    or the save fails (in which case $Data is left unchanged).
+    #>
+    param(
+        [Parameter(Mandatory)] $Data,
+        [Parameter(Mandatory)] [string]$CategoryId,
+        [string]$Probe,
+        [string]$Guide,
+        [datetime]$AcceptedAt = [datetime]::UtcNow,
+        $Suggestion = $null,
+        [string]$Path = $Script:AuthoredQuestionsPath
+    )
+    $cat = @($Data.Catalog.categories) | Where-Object { $_ -and [string]$_.id -eq $CategoryId } | Select-Object -First 1
+    if (-not $cat) { throw ("Category '{0}' is not in the Catalog." -f $CategoryId) }
+    $p = ([string]$Probe).Trim()
+    $g = ([string]$Guide).Trim()
+    if (-not $p) { throw 'An Authored Question needs a Probe.' }
+    if (-not $g) { throw 'An Authored Question needs a Guide.' }
+
+    $existing = @($Data.AuthoredQuestions | Where-Object { $null -ne $_ })
+    $id = $null
+    if ($Suggestion -and ([string]$Suggestion.id) -match '^sg-([0-9a-f]{8})$') { $id = 'aq-' + $Matches[1] }
+    if ($id) {
+        $dup = $existing | Where-Object { [string]$_.id -eq $id } | Select-Object -First 1
+        if ($dup) { return $dup }
+    } else {
+        do { $id = 'aq-' + [guid]::NewGuid().ToString('N').Substring(0,8) }
+        while ($existing | Where-Object { [string]$_.id -eq $id })
+    }
+
+    $q = [ordered]@{
+        id            = $id
+        category_id   = [string]$cat.id
+        category_name = if ($cat.displayName) { [string]$cat.displayName } else { [string]$cat.name }
+        probe         = $p
+        guide         = $g
+        accepted_at   = $AcceptedAt.ToUniversalTime().ToString('o')
+    }
+    if ($null -ne $Suggestion) { $q['suggestion'] = $Suggestion }
+    $q = [pscustomobject]$q
+
+    $newList = @($existing) + @($q)
+    Save-AuthoredQuestions -Questions $newList -Path $Path
+    $Data.AuthoredQuestions = $newList
+    if (Get-Command Write-TrueHireLog -ErrorAction SilentlyContinue) {
+        Write-TrueHireLog -Level INFO -Source 'AuthoredQuestions' -Message ("Added {0} to {1}" -f $id, $cat.id)
+    }
+    return $q
+}
+
+function Remove-AuthoredQuestion {
+    <#
+    Deletes one Authored Question by id from $Data.AuthoredQuestions and the
+    file. Kits keep their own copies, so no Kit changes. Returns $true if it
+    was found and removed, $false if there was no such id. Throws if the save
+    fails (in which case $Data is left unchanged).
+    #>
+    param(
+        [Parameter(Mandatory)] $Data,
+        [Parameter(Mandatory)] [string]$Id,
+        [string]$Path = $Script:AuthoredQuestionsPath
+    )
+    $all  = @($Data.AuthoredQuestions | Where-Object { $null -ne $_ })
+    $keep = @($all | Where-Object { [string]$_.id -ne $Id })
+    if ($keep.Count -eq $all.Count) { return $false }
+    Save-AuthoredQuestions -Questions $keep -Path $Path
+    $Data.AuthoredQuestions = $keep
+    if (Get-Command Write-TrueHireLog -ErrorAction SilentlyContinue) {
+        Write-TrueHireLog -Level INFO -Source 'AuthoredQuestions' -Message ("Deleted {0}" -f $Id)
+    }
+    return $true
+}
+
+function Merge-AuthoredQuestions {
+    <#
+    Returns a NEW catalog object: the shipped Catalog plus each Authored
+    Question appended to its Category's questions, marked authored=$true and
+    carrying authoredId. Questions whose category_id isn't in the Catalog are
+    skipped with a WARN (once per Question per session). Never mutates
+    $Catalog or its categories.
+    #>
+    param($Catalog, $Authored)
+    if (-not $Catalog -or -not $Catalog.categories) { return $Catalog }
+
+    $knownIds = @{}
+    foreach ($cc in @($Catalog.categories)) { $knownIds[[string]$cc.id] = $true }
+    $byCat = @{}
+    foreach ($aq in @($Authored)) {
+        if ($null -eq $aq) { continue }
+        $cid = [string]$aq.category_id
+        if (-not $knownIds.ContainsKey($cid)) {
+            _WarnAuthored ("Authored Question '{0}' names Category '{1}', which is not in the Catalog; skipped." -f [string]$aq.id, $cid) -OnceKey ("cat|{0}|{1}" -f [string]$aq.id, $cid)
+            continue
+        }
+        if (-not $byCat.ContainsKey($cid)) { $byCat[$cid] = New-Object System.Collections.ArrayList }
+        [void]$byCat[$cid].Add($aq)
+    }
+
+    $newCats = New-Object System.Collections.ArrayList
+    foreach ($cc in @($Catalog.categories)) {
+        $copy = [ordered]@{}
+        foreach ($p in $cc.PSObject.Properties) { $copy[$p.Name] = $p.Value }
+        $qs = New-Object System.Collections.ArrayList
+        $maxIdx = 0
+        foreach ($q in @($cc.questions)) {
+            if ($null -eq $q) { continue }
+            [void]$qs.Add($q)
+            $i = 0; if ([int]::TryParse([string]$q.index, [ref]$i) -and $i -gt $maxIdx) { $maxIdx = $i }
+        }
+        if ($byCat.ContainsKey([string]$cc.id)) {
+            foreach ($aq in $byCat[[string]$cc.id]) {
+                $maxIdx++
+                [void]$qs.Add([pscustomobject]@{
+                    index      = $maxIdx      # display order only; never stored in a Kit
+                    score      = ''
+                    probe      = ([string]$aq.probe).Trim()
+                    guide      = ([string]$aq.guide).Trim()
+                    authored   = $true
+                    authoredId = [string]$aq.id
+                    acceptedAt = [string]$aq.accepted_at
+                })
+            }
+        }
+        $copy['questions'] = $qs.ToArray()
+        [void]$newCats.Add([pscustomobject]$copy)
+    }
+
+    $merged = [ordered]@{}
+    foreach ($p in $Catalog.PSObject.Properties) { $merged[$p.Name] = $p.Value }
+    $merged['categories'] = $newCats.ToArray()
+    return [pscustomobject]$merged
+}
+
+function Get-CatalogWithAuthored {
+    <#
+    The Catalog as the Catalog screens show it: shipped + Authored Questions.
+    Falls back to the shipped Catalog when $Data carries no Authored Questions.
+    #>
+    param($Data)
+    if (-not $Data) { return $null }
+    $aqs = $Data.AuthoredQuestions
+    if (-not $aqs -or @($aqs).Count -eq 0) { return $Data.Catalog }
+    return (Merge-AuthoredQuestions -Catalog $Data.Catalog -Authored $aqs)
+}
+
+function Test-IsAuthoredQuestion {
+    param($Question)
+    return [bool]($Question -and $Question.PSObject.Properties['authored'] -and $Question.authored)
+}
+
 function Load-TrueHireData {
     <#
     Returns a single hashtable containing every collection plus the catalog.
@@ -655,6 +968,9 @@ function Load-TrueHireData {
         Settings   = (_MigrateSettings (Read-JsonFile $Script:SettingsPath))
         Catalog    = $catalog
         Positions  = (Read-JsonFile $Script:PositionsPath)
+        # Kept separate from Catalog; the Catalog screens merge them in with
+        # Get-CatalogWithAuthored. Add/Remove-AuthoredQuestion keep it current.
+        AuthoredQuestions = @(Read-AuthoredQuestions -Path $Script:AuthoredQuestionsPath)
     }
 }
 
