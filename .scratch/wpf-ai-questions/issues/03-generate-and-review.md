@@ -6,13 +6,13 @@ Port the prompt, JSON validation and retry from `v2/app/core/Generator.ps1` in t
 
 **Blocked by:** 01, 02
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] The prompt includes the Category's name, its description and its existing Catalog Questions as style examples, plus the Requisition title when there is one; Guides follow the Catalog's evidence-seeking pattern ("Did the candidate…? Was there…?")
-- [ ] Each Suggestion must have a non-empty Probe and Guide; malformed output triggers exactly one automatic retry, and if that also fails the manager sees a plain-English error
-- [ ] A progress state with Cancel is shown while generating; the window stays responsive; the whole generation, retry included, stops at 120 s with a timeout message
-- [ ] With no Engine configured, the button explains how to set one up in Settings instead of failing
-- [ ] In the review dialog the manager can edit a Suggestion's Probe and Guide, accept it (it becomes an Authored Question) or reject it (it is discarded)
-- [ ] From a Kit, accepted Suggestions can be added to that Kit's Category as copies; from the Question Library they are only saved as Authored Questions
-- [ ] Headless tests with a fake Engine cover a good reply, a malformed reply fixed on retry, a malformed reply after the retry, a timeout, accepting and rejecting
-- [ ] `test/smoke.ps1` still passes
+- [x] The prompt includes the Category's name, its description and its existing Catalog Questions as style examples, plus the Requisition title when there is one; Guides follow the Catalog's evidence-seeking pattern ("Did the candidate…? Was there…?")
+- [x] Each Suggestion must have a non-empty Probe and Guide; malformed output triggers exactly one automatic retry, and if that also fails the manager sees a plain-English error
+- [x] A progress state with Cancel is shown while generating; the window stays responsive; the whole generation, retry included, stops at 120 s with a timeout message
+- [x] With no Engine configured, the button explains how to set one up in Settings instead of failing
+- [x] In the review dialog the manager can edit a Suggestion's Probe and Guide, accept it (it becomes an Authored Question) or reject it (it is discarded)
+- [x] From a Kit, accepted Suggestions can be added to that Kit's Category as copies; from the Question Library they are only saved as Authored Questions
+- [x] Headless tests with a fake Engine cover a good reply, a malformed reply fixed on retry, a malformed reply after the retry, a timeout, accepting and rejecting
+- [x] `test/smoke.ps1` still passes
