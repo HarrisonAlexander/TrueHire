@@ -90,15 +90,21 @@ $Script:ShellXaml = @'
           <ColumnDefinition Width="*"/>
           <ColumnDefinition Width="Auto"/>
           <ColumnDefinition Width="Auto"/>
+          <ColumnDefinition Width="Auto"/>
         </Grid.ColumnDefinitions>
         <TextBlock x:Name="StatusText" Grid.Column="0" Foreground="#CBDBEA"
                    FontSize="11" VerticalAlignment="Center" Text="Ready."/>
-        <!-- Opens today's log in Notepad. See Open-TrueHireLog in lib\Logging.ps1. -->
-        <Button x:Name="StatusLogLink" Grid.Column="1" Content="View log"
+        <!-- Opens the Settings dialog (AI engine). See views\Settings.ps1. -->
+        <Button x:Name="StatusSettingsLink" Grid.Column="1" Content="Settings"
                 Background="Transparent" BorderThickness="0" Padding="6,0"
                 Foreground="#7E97AE" Cursor="Hand" FontSize="11"
                 VerticalAlignment="Center"/>
-        <TextBlock x:Name="StatusBuild" Grid.Column="2" Foreground="#7E97AE"
+        <!-- Opens today's log in Notepad. See Open-TrueHireLog in lib\Logging.ps1. -->
+        <Button x:Name="StatusLogLink" Grid.Column="2" Content="View log"
+                Background="Transparent" BorderThickness="0" Padding="6,0"
+                Foreground="#7E97AE" Cursor="Hand" FontSize="11"
+                VerticalAlignment="Center"/>
+        <TextBlock x:Name="StatusBuild" Grid.Column="3" Foreground="#7E97AE"
                    FontSize="11" VerticalAlignment="Center" Margin="14,0,0,0"
                    Text="TrueHire - PowerShell + WPF"/>
       </Grid>
@@ -272,6 +278,17 @@ function Show-TrueHireShell {
         $logBtn.Add_Click({
             if (Get-Command Open-TrueHireLog -ErrorAction SilentlyContinue) {
                 Open-TrueHireLog
+            }
+        })
+    }
+
+    # "Settings" link in the status bar - opens the Settings dialog (AI engine)
+    $settingsBtn = $w.FindName('StatusSettingsLink')
+    if ($settingsBtn) {
+        $settingsBtn.Add_Click({
+            param($sender, $eventArgs)
+            if (Get-Command Show-SettingsDialog -ErrorAction SilentlyContinue) {
+                [void](Show-SettingsDialog -Data $Script:ShellData)
             }
         })
     }

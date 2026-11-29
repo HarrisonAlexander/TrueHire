@@ -21,6 +21,8 @@ Add-Type -AssemblyName System.Xaml
 . (Join-Path $root 'lib\Helpers.ps1')
 . (Join-Path $root 'lib\HtmlOutput.ps1')
 . (Join-Path $root 'lib\ReportExcel.ps1')
+. (Join-Path $root 'lib\Secrets.ps1')
+. (Join-Path $root 'lib\Ai.ps1')
 . (Join-Path $root 'views\Shell.ps1')
 . (Join-Path $root 'views\Dashboard.ps1')
 . (Join-Path $root 'views\JobReqs.ps1')
@@ -28,6 +30,7 @@ Add-Type -AssemblyName System.Xaml
 . (Join-Path $root 'views\Candidates.ps1')
 . (Join-Path $root 'views\Analytics.ps1')
 . (Join-Path $root 'views\QuestionLibrary.ps1')
+. (Join-Path $root 'views\Settings.ps1')
 
 Initialize-TrueHireApp
 $Script:ShellData = Load-TrueHireData
@@ -114,6 +117,7 @@ $dialogs = @(
     'KitBuilderXaml'          # views\InterviewKits.ps1
     'PickJobForKitXaml'       # views\InterviewKits.ps1
     'FullExportXaml'           # views\JobReqs.ps1
+    'SettingsXaml'            # views\Settings.ps1
 )
 foreach ($name in $dialogs) {
     $xaml = Get-Variable -Scope Script -Name $name -ErrorAction SilentlyContinue
@@ -129,6 +133,24 @@ foreach ($name in $dialogs) {
 # Set up a Shell window for $Script:Shell.FindResource() lookups inside views.
 # The real entry point would have called Show-TrueHireShell, which sets this.
 $Script:Shell = ConvertTo-Window -Xaml $Script:ShellXaml
+
+# ---- Settings dialog (views\Settings.ps1): builds headlessly with its AI section ----
+# Uses a throwaway copy of the settings so nothing is saved; the full AI checks
+# (fake Engines, keys, Test, Save) live in test\ai.ps1.
+try {
+    $setData = @{ Settings = [pscustomobject]@{} }
+    $setBuilt = New-SettingsWindow -Data $setData
+    $setItems = @($setBuilt.Ui.Engine.Items).Count
+    $setLink = $Script:Shell.FindName('StatusSettingsLink')
+    if ($setItems -eq 6 -and $setBuilt.Ui.Engine.SelectedItem -and $setLink) {
+        Write-Host 'OK   Settings dialog renders its AI section (None + 5 engines) and the status bar has a Settings link'
+    } else {
+        Write-Host ("FAIL Settings dialog: items={0} selected={1} link={2}" -f $setItems, [bool]$setBuilt.Ui.Engine.SelectedItem, [bool]$setLink) -ForegroundColor Red
+    }
+    $setBuilt.Window.Close()
+} catch {
+    Write-Host ('FAIL Settings dialog threw: ' + $_.Exception.Message) -ForegroundColor Red
+}
 
 # ---- Global UI scale (lib/Theme.ps1 -> ConvertTo-Window / Set-WindowUiScale) ----
 # The shell was just built through ConvertTo-Window, which scales every window.

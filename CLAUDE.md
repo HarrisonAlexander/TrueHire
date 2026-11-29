@@ -14,6 +14,9 @@ powershell -ExecutionPolicy Bypass -File .\TrueHire.ps1
 # Headless gate — parses every view/dialog XAML, renders into a host Grid,
 # runs Compute-Metrics on seed data, exercises export/import round-trip.
 powershell -NoProfile -ExecutionPolicy Bypass -File .\test\smoke.ps1
+
+# AI layer (Engines, keys, background turns, Settings dialog) against fakes only
+powershell -NoProfile -ExecutionPolicy Bypass -File .\test\ai.ps1
 ```
 
 Run `smoke.ps1` after any view or library change. There is no build step for the
