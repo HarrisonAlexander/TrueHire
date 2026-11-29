@@ -36,15 +36,15 @@ $Script:GenerateTimeoutSec = 120
 $Script:GenerateSystemPrompt = 'You write behavioral interview questions for a structured interview. Reply with JSON only.'
 
 function New-QuestionGenerationPrompt {
-    param([Parameter(Mandatory)]$Category, [string]$JobTitle, [Parameter(Mandatory)][int]$Count)
+    param([Parameter(Mandatory)]$Category, [string]$RequisitionTitle, [Parameter(Mandatory)][int]$Count)
     $name = Get-CatalogCategoryName $Category
     $plural = if ($Count -eq 1) { 'Question' } else { 'Questions' }
     $sb = New-Object System.Text.StringBuilder
     [void]$sb.AppendLine('You help a hiring manager write behavioral interview Questions for a structured interview.')
     [void]$sb.AppendLine("Write exactly $Count new $plural for the Category `"$name`".")
     [void]$sb.AppendLine("Category description: $($Category.description)")
-    if ($JobTitle) {
-        [void]$sb.AppendLine("The Questions are for the Requisition `"$JobTitle`". Fit them to that job where it helps, but keep them about past behavior.")
+    if ($RequisitionTitle) {
+        [void]$sb.AppendLine("The Questions are for the Requisition `"$RequisitionTitle`". Fit them to that job where it helps, but keep them about past behavior.")
     }
     [void]$sb.AppendLine()
     [void]$sb.AppendLine('Each Question has two parts:')
@@ -303,20 +303,20 @@ function Start-QuestionGeneration {
     Throws (before anything is sent) for a bad count, a Category that is not in
     the Catalog, or no Engine set up. -Model / -Engine override Settings (tests).
     #>
-    param([Parameter(Mandatory)]$Data, [string]$CategoryId, $Count, [string]$JobTitle, [string]$Engine, [string]$Model,
+    param([Parameter(Mandatory)]$Data, [string]$CategoryId, $Count, [string]$RequisitionTitle, [string]$Engine, [string]$Model,
         [int]$TimeoutSec = $Script:GenerateTimeoutSec, [scriptblock]$OnComplete, $Context)
     $n = 0
     if (-not [int]::TryParse([string]$Count, [ref]$n) -or $n -lt 1 -or $n -gt 10) { throw 'Choose how many questions to draft: a whole number from 1 to 10.' }
     $category = Get-GenerateCategory $Data $CategoryId
     if (-not $category) { throw ("Category '{0}' is not in the Catalog, so questions cannot be drafted for it." -f $CategoryId) }
     if (-not $TimeoutSec -or $TimeoutSec -le 0) { $TimeoutSec = $Script:GenerateTimeoutSec }
-    $prompt = New-QuestionGenerationPrompt -Category $category -JobTitle $JobTitle -Count $n
+    $prompt = New-QuestionGenerationPrompt -Category $category -RequisitionTitle $RequisitionTitle -Count $n
     $reqArgs = @{ Settings = $Data.Settings; Prompt = $prompt; System = $Script:GenerateSystemPrompt }
     if ($Engine) { $reqArgs.Engine = $Engine }
     if ($PSBoundParameters.ContainsKey('Model') -and $Model) { $reqArgs.Model = $Model }
     $req = New-AiTurnRequest @reqArgs
     $gen = [pscustomobject]@{
-        Data = $Data; Request = $req; Prompt = $prompt; Category = $category; Count = $n; JobTitle = $JobTitle
+        Data = $Data; Request = $req; Prompt = $prompt; Category = $category; Count = $n; RequisitionTitle = $RequisitionTitle
         TimeoutSec = $TimeoutSec; Clock = [Diagnostics.Stopwatch]::StartNew(); Attempt = 1; Job = $null
         Result = $null; Cancelled = $false; OnComplete = $OnComplete; Context = $Context; Timer = $null; Delivered = $false
     }
@@ -373,7 +373,7 @@ function Step-QuestionGeneration {
         $list = @(foreach ($q in $parsed.items) {
             @{ id = (_NewSuggestionId); kind = 'question'; category_id = [string]$cat.id; category_name = $catName
                probe = $q.probe; guide = $q.guide
-               requisition_title = $(if ($Gen.JobTitle) { $Gen.JobTitle } else { $null })
+               requisition_title = $(if ($Gen.RequisitionTitle) { $Gen.RequisitionTitle } else { $null })
                engine = $Gen.Request.Engine; model = $r.Model; created_at = $now; flags = $null }
         })
         Add-SuggestionFlags -Data $Gen.Data -Suggestions $list

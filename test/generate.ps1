@@ -92,7 +92,7 @@ Write-Host ''
 Write-Host '-- Prompt --'
 
 Check 'the prompt carries the Category name, description, its Catalog Questions as examples and the Requisition title' {
-    $p = New-QuestionGenerationPrompt -Category $ps -JobTitle 'Senior Data Analyst' -Count 3
+    $p = New-QuestionGenerationPrompt -Category $ps -RequisitionTitle 'Senior Data Analyst' -Count 3
     $q1 = @($ps.questions)[0]
     Expect ($p -match 'exactly 3 new Questions' -and $p -match 'Problem Solving' -and
             $p.Contains([string]$ps.description) -and $p.Contains([string]$q1.probe) -and $p.Contains([string]$q1.guide) -and
@@ -137,8 +137,8 @@ Write-Host '-- Generation --'
 
 Set-AiKey 'anthropic' 'anthropic-good-key'
 Set-AiConfig -Settings $data.Settings -Engine 'anthropic' -Model 'gen-good'
-function Gen([string]$Model, [int]$Count = 2, [string]$JobTitle = '', [int]$TimeoutSec = 120) {
-    Wait-QuestionGeneration (Start-QuestionGeneration -Data $data -CategoryId 'Problem_Solving' -Count $Count -JobTitle $JobTitle -Model $Model -TimeoutSec $TimeoutSec)
+function Gen([string]$Model, [int]$Count = 2, [string]$RequisitionTitle = '', [int]$TimeoutSec = 120) {
+    Wait-QuestionGeneration (Start-QuestionGeneration -Data $data -CategoryId 'Problem_Solving' -Count $Count -RequisitionTitle $RequisitionTitle -Model $Model -TimeoutSec $TimeoutSec)
 }
 
 Check 'with no Engine set up, the generator explains how to set one up in Settings' {

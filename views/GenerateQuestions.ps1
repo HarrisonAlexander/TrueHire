@@ -121,7 +121,7 @@ function New-GenerateWindow {
     $kit = if ($KitId) { Get-KitById $Data $KitId } else { $null }
     $job = if ($kit) { Get-JobById $Data $kit.jobReqId } else { $null }
     $ui = @{
-        Data = $Data; Window = $w; Kit = $kit; JobTitle = $(if ($job) { [string]$job.title } else { '' })
+        Data = $Data; Window = $w; Kit = $kit; RequisitionTitle = $(if ($job) { [string]$job.title } else { '' })
         Gen = $null; Cards = [ordered]@{}; Accepted = New-Object System.Collections.ArrayList; KitChanged = $false; Seq = 0
         Category = $w.FindName('GenCategory'); CountBox = $w.FindName('GenCount'); Generate = $w.FindName('GenGenerate')
         Context = $w.FindName('GenContext'); Progress = $w.FindName('GenProgress'); ProgressText = $w.FindName('GenProgressText')
@@ -145,7 +145,7 @@ function New-GenerateWindow {
     for ($i = 1; $i -le 10; $i++) { [void]$ui.CountBox.Items.Add([string]$i) }
     $ui.CountBox.SelectedIndex = 2   # 3
 
-    $ctx = if ($ui.JobTitle) { "For the $($ui.JobTitle) requisition. " } else { '' }
+    $ctx = if ($ui.RequisitionTitle) { "For the $($ui.RequisitionTitle) requisition. " } else { '' }
     $ui.Context.Text = $ctx + 'No candidate information is sent.'
     if ($kit) { $ui.AddToKit.Visibility = 'Visible' }
 
@@ -180,7 +180,7 @@ function Start-GenerateDialogRun {
     $catId = if ($Ui.Category.SelectedItem) { [string]$Ui.Category.SelectedItem.Tag } else { '' }
     $count = [int]$Ui.CountBox.SelectedItem
     try {
-        $Ui.Gen = Start-QuestionGeneration -Data $Ui.Data -CategoryId $catId -Count $count -JobTitle $Ui.JobTitle -Context $Ui -OnComplete {
+        $Ui.Gen = Start-QuestionGeneration -Data $Ui.Data -CategoryId $catId -Count $count -RequisitionTitle $Ui.RequisitionTitle -Context $Ui -OnComplete {
             param($Result, $u)
             # Runs on the UI thread; $u is this dialog's UI-state hashtable (passed as -Context).
             Complete-GenerateDialogRun $u $Result
