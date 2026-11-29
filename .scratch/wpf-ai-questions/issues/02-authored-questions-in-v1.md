@@ -1,10 +1,10 @@
 # 02: Authored Questions in v1
 
-**What to build:** v1 owns an Authored Questions file and shows its entries wherever the Catalog appears. Salvage the read, merge and label code from `archive/v2-webapp-ai` (`lib/Data.ps1`, `views/QuestionLibrary.ps1`, `views/InterviewKits.ps1`) and keep the file format from `v2/docs/authored-questions.md` on that tag. v1 is now the only writer of the file (ADR 0002). The shipped Catalog is never modified.
+**What to build:** v1 owns an Authored Questions file and shows its entries wherever the Catalog appears. Salvage the read, merge and label code from the prior-art folder (`v1/` and `v1-authored-questions.diff`; see the spec) and keep the file format from its `v2/docs/authored-questions.md`. v1 is now the only writer of the file (ADR 0002). The shipped Catalog is never modified.
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [x] `authored-questions.json` in the data folder holds Authored Questions in a versioned format documented in the repo; v1 reads and writes it, saving atomically
 - [x] A function adds an Authored Question (Category, Probe, Guide, accepted date) for ticket 03 to call
