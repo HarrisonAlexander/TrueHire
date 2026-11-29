@@ -734,6 +734,7 @@ function _QuestionRowExpanded {
         $ctx = $Tb.Tag
         if ($ctx.IsPending) { $ctx.SourceLabel.Text = 'New custom probe'; return }
         if ($ctx.QSource -eq 'custom') { $ctx.SourceLabel.Text = 'Custom probe'; return }
+        if ($ctx.QSource -eq 'authored') { $ctx.SourceLabel.Text = 'Authored question (kit copy)'; return }
         $catIdx = $ctx.QCatalogIndex
         $canonicalProbe = ''
         $catId = if ($ctx.CatCombo.SelectedItem) { $ctx.CatCombo.SelectedItem.Tag } else { '' }
@@ -754,6 +755,7 @@ function _QuestionRowExpanded {
         $ctx = $sender.Tag
         if ($ctx.IsPending) { $ctx.SourceLabel.Text = 'New custom probe'; return }
         if ($ctx.QSource -eq 'custom') { $ctx.SourceLabel.Text = 'Custom probe'; return }
+        if ($ctx.QSource -eq 'authored') { $ctx.SourceLabel.Text = 'Authored question (kit copy)'; return }
         $catIdx = $ctx.QCatalogIndex
         $canonicalProbe = ''
         $catId = if ($ctx.CatCombo.SelectedItem) { $ctx.CatCombo.SelectedItem.Tag } else { '' }
@@ -813,8 +815,15 @@ function _QuestionRowExpanded {
         if ($picked) {
             $sender.Tag.ProbeBx.Text = [string]$picked.probe
             $sender.Tag.GuideBx.Text = [string]$picked.guide
-            # Stash the picked index on the context so Save can record it.
-            $sender.Tag.PickedCatalogIndex = $picked.index
+            # Stash the pick on the context so Save can record its source. An
+            # Authored Question has no catalog index - record its aq- id instead.
+            if ($picked.authoredId) {
+                $sender.Tag.PickedAuthoredId   = $picked.authoredId
+                $sender.Tag.PickedCatalogIndex = $null
+            } else {
+                $sender.Tag.PickedAuthoredId   = $null
+                $sender.Tag.PickedCatalogIndex = $picked.index
+            }
         }
     })
 
@@ -884,6 +893,11 @@ function Save-KitQuestionEdit {
             probe        = $probeText
             guide        = $guideText
         }
+        if ($Ctx.ContainsKey('PickedAuthoredId') -and $Ctx.PickedAuthoredId) {
+            $newQ.source       = 'authored'
+            $newQ.catalogIndex = $null
+            _SetProp $newQ 'authoredId' $Ctx.PickedAuthoredId
+        }
         _AppendToKitCategory $kit $newCatId $newQ -Name $newCatName -Custom:$newCatIsCustom
         $Script:PendingNewQuestion  = $null
         $Script:ExpandedQuestionId  = $null
@@ -900,6 +914,11 @@ function Save-KitQuestionEdit {
         if ($Ctx.ContainsKey('PickedCatalogIndex') -and $Ctx.PickedCatalogIndex) {
             $foundQ.source       = 'catalog'
             $foundQ.catalogIndex = $Ctx.PickedCatalogIndex
+            if ($foundQ.PSObject.Properties['authoredId']) { $foundQ.authoredId = $null }
+        } elseif ($Ctx.ContainsKey('PickedAuthoredId') -and $Ctx.PickedAuthoredId) {
+            _SetProp $foundQ 'source'       'authored'
+            _SetProp $foundQ 'catalogIndex' $null
+            _SetProp $foundQ 'authoredId'   $Ctx.PickedAuthoredId
         }
         if ($foundCat.id -ne $newCatId) {
             # Category changed: pull from old bucket, push onto new.
@@ -925,7 +944,9 @@ function Show-PickCatalogProbeDialog {
     #>
     param([string]$CategoryId)
     $data = $Script:ShellData
-    $catEntry = $data.Catalog.categories | Where-Object id -eq $CategoryId | Select-Object -First 1
+    # Shipped Catalog + the manager's Authored Questions.
+    $pickCatalog = Get-CatalogWithAuthored $data
+    $catEntry = $pickCatalog.categories | Where-Object id -eq $CategoryId | Select-Object -First 1
     if (-not $catEntry) {
         [System.Windows.MessageBox]::Show("No catalog entry for '$CategoryId'.",'TrueHire','OK','Information') | Out-Null
         return $null
@@ -949,13 +970,21 @@ function Show-PickCatalogProbeDialog {
         $row.Padding = '12'
         $row.Margin = '0,0,0,8'
         $row.Cursor = 'Hand'
-        $row.Tag = @{ Index = [int]$qq.index; Probe = [string]$qq.probe; Guide = [string]$qq.guide; Win = $w; Picked = $picked }
+        $qqAuthored = Test-IsAuthoredQuestion $qq
+        $row.Tag = @{ Index = [int]$qq.index; Probe = [string]$qq.probe; Guide = [string]$qq.guide; Win = $w; Picked = $picked
+                      AuthoredId = if ($qqAuthored) { [string]$qq.authoredId } else { $null } }
 
         $st = New-Object System.Windows.Controls.StackPanel
         $head = New-Object System.Windows.Controls.TextBlock
-        $head.Text = "Probe $($qq.index)"
         $head.FontWeight = 'SemiBold'; $head.FontSize = 12
-        $head.Foreground = (New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString('#1565C0')))
+        if ($qqAuthored) {
+            $head.Text = (Get-AuthoredStyle).Label
+            $head.Foreground = New-AuthoredBrush
+            $head.ToolTip = (Get-AuthoredStyle).ToolTip
+        } else {
+            $head.Text = "Probe $($qq.index)"
+            $head.Foreground = (New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString('#1565C0')))
+        }
         [void]$st.Children.Add($head)
 
         $probe = New-Object System.Windows.Controls.TextBlock
@@ -980,7 +1009,7 @@ function Show-PickCatalogProbeDialog {
         $row.Add_MouseLeftButtonUp({
             param($sender, $eventArgs)
             $t = $sender.Tag
-            $t.Picked.Value = @{ index = $t.Index; probe = $t.Probe; guide = $t.Guide }
+            $t.Picked.Value = @{ index = $t.Index; probe = $t.Probe; guide = $t.Guide; authoredId = $t.AuthoredId }
             $t.Win.DialogResult = $true; $t.Win.Close()
         })
         [void]$list.Children.Add($row)
@@ -1038,7 +1067,9 @@ function Show-KitBuilder {
         $apply.IsEnabled = ($totalQ -gt 0)
     }.GetNewClosure()
 
-    foreach ($cat in @($data.Catalog.categories | Sort-Object { [string]$_.name })) {
+    # Shipped Catalog + the manager's Authored Questions.
+    $builderCatalog = Get-CatalogWithAuthored $data
+    foreach ($cat in @($builderCatalog.categories | Sort-Object { [string]$_.name })) {
         $catId = $cat.id
         $sortedQs = @($cat.questions | Sort-Object { [int]$_.index })
 
@@ -1107,11 +1138,7 @@ function Show-KitBuilder {
             [System.Windows.Controls.Grid]::SetColumn($qcb, 0)
             [void]$qrow.Children.Add($qcb)
 
-            $qtxt = New-Object System.Windows.Controls.TextBlock
-            $qtxt.Text = ("{0}. {1}" -f [int]$qq.index, [string]$qq.probe)
-            $qtxt.FontSize = 12.5
-            $qtxt.TextWrapping = 'Wrap'
-            $qtxt.Foreground = (New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString('#2C3E50')))
+            $qtxt = _KitBuilderQuestionText $qq
             [System.Windows.Controls.Grid]::SetColumn($qtxt, 1)
             [void]$qrow.Children.Add($qtxt)
 
@@ -1202,12 +1229,19 @@ function Apply-KitBuilderSelection {
         $picked = @($st.QStates | Where-Object { $_.Selected } | Sort-Object { [int]$_.Index })
         foreach ($qs in $picked) {
             $cq = $qs.QEntry
-            $newQ = [pscustomobject]@{
-                id           = 'kq-' + [guid]::NewGuid().ToString('N').Substring(0,8)
-                source       = 'catalog'
-                catalogIndex = [int]$cq.index
-                probe        = [string]$cq.probe
-                guide        = [string]$cq.guide
+            # The kit always stores its own copy of the text. An Authored
+            # Question is recorded as source='authored' with its aq- id (no
+            # catalogIndex - that would point at a shipped probe).
+            if (Test-IsAuthoredQuestion $cq) {
+                $newQ = New-AuthoredKitQuestion -AuthoredId $cq.authoredId -Probe $cq.probe -Guide $cq.guide
+            } else {
+                $newQ = [pscustomobject]@{
+                    id           = 'kq-' + [guid]::NewGuid().ToString('N').Substring(0,8)
+                    source       = 'catalog'
+                    catalogIndex = [int]$cq.index
+                    probe        = [string]$cq.probe
+                    guide        = [string]$cq.guide
+                }
             }
             _AppendToKitCategory $kit $cid $newQ
             $added++
@@ -1216,6 +1250,62 @@ function Apply-KitBuilderSelection {
     Save-Kits $data
     Set-ShellStatus ("Added {0} questions to '{1}'." -f $added, $kit.name)
     Show-View 'TabKits'
+}
+
+function _KitBuilderQuestionText {
+    <#
+    The text of one Build from Catalog row: "n. probe" for a shipped
+    Question, the AUTHORED label (shared authored colour) + probe for the
+    manager's own.
+    #>
+    param($Question)
+    $tb = New-Object System.Windows.Controls.TextBlock
+    if (Test-IsAuthoredQuestion $Question) {
+        $aStyle = Get-AuthoredStyle
+        $tagRun = New-Object System.Windows.Documents.Run ($aStyle.Label + '  ')
+        $tagRun.FontWeight = 'Bold'; $tagRun.FontSize = 10.5
+        $tagRun.Foreground = New-AuthoredBrush
+        [void]$tb.Inlines.Add($tagRun)
+        [void]$tb.Inlines.Add((New-Object System.Windows.Documents.Run ([string]$Question.probe)))
+        $tb.ToolTip = $aStyle.ToolTip
+    } else {
+        $tb.Text = ("{0}. {1}" -f [int]$Question.index, [string]$Question.probe)
+    }
+    $tb.FontSize = 12.5
+    $tb.TextWrapping = 'Wrap'
+    $tb.Foreground = (New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString('#2C3E50')))
+    return $tb
+}
+
+function New-AuthoredKitQuestion {
+    <#
+    A new kit-question that is a COPY of an Authored Question: its own id and
+    text, source='authored', authoredId for provenance only. Deleting the
+    Authored Question later never changes it.
+    #>
+    param([string]$AuthoredId, [string]$Probe, [string]$Guide)
+    [pscustomobject]@{
+        id           = 'kq-' + [guid]::NewGuid().ToString('N').Substring(0,8)
+        source       = 'authored'
+        catalogIndex = $null
+        authoredId   = $AuthoredId
+        probe        = [string]$Probe
+        guide        = [string]$Guide
+    }
+}
+
+function Add-AuthoredQuestionToKit {
+    <#
+    Appends a copy of a stored Authored Question (as returned by
+    Add-AuthoredQuestion / read from the file: id, category_id, probe, guide)
+    to the Kit Category named by its category_id, creating the bucket from the
+    Catalog if the Kit doesn't have it yet. Returns the new kit-question.
+    Does NOT save - the caller calls Save-Kits once after adding a batch.
+    #>
+    param([Parameter(Mandatory)] $Kit, [Parameter(Mandatory)] $Question)
+    $newQ = New-AuthoredKitQuestion -AuthoredId ([string]$Question.id) -Probe ([string]$Question.probe) -Guide ([string]$Question.guide)
+    _AppendToKitCategory $Kit ([string]$Question.category_id) $newQ
+    return $newQ
 }
 
 function Show-PickJobForKitDialog {

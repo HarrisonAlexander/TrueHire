@@ -23,6 +23,30 @@ $Script:StagePalette = @{
     'Rejected'   = @{ Bg = '#FBE6E6'; Fg = '#B23A3A' }
 }
 
+function Get-AuthoredStyle {
+    <#
+    The one look for Authored Questions wherever they appear: Question Library
+    pill, Build from Catalog row, Pick from Catalog header. The colour is the
+    theme's existing PillActiveFg green (lib/Theme.ps1) - no new style. A
+    function, not a $Script: map, because $Script: state does not cross files
+    (CLAUDE.md gotcha 4).
+    #>
+    @{
+        BrushKey = 'PillActiveFg'
+        Label    = 'AUTHORED'
+        ToolTip  = 'Your authored question. Kits that use it keep their own copy.'
+    }
+}
+
+function New-AuthoredBrush {
+    # Resolved from the app's theme resources; the literal is PillActiveFg's
+    # value, for when no Application exists yet.
+    $app = [System.Windows.Application]::Current
+    $b = if ($app) { $app.TryFindResource((Get-AuthoredStyle).BrushKey) } else { $null }
+    if ($b) { return $b }
+    New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString('#2A8E54'))
+}
+
 function New-StatusPill {
     <#
     Returns a Border + TextBlock styled by the status string. Falls back to the

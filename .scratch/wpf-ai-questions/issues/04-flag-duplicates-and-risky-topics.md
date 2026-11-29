@@ -1,6 +1,6 @@
 # 04: Flag near-duplicates and risky topics
 
-**What to build:** Each Suggestion in the review dialog shows warning flags so the manager can judge it before accepting. It is flagged as a near-duplicate when its Probe closely matches a Catalog Question or Authored Question. It is flagged as a risky topic when its Probe touches a protected characteristic. Flags warn and never block. Port `archive/v2-webapp-ai:v2/app/core/Flags.ps1`, which has word-boundary topic lists and tests for false positives.
+**What to build:** Each Suggestion in the review dialog shows warning flags so the manager can judge it before accepting. It is flagged as a near-duplicate when its Probe closely matches a Catalog Question or Authored Question. It is flagged as a risky topic when its Probe touches a protected characteristic. Flags warn and never block. Port `v2/app/core/Flags.ps1` in the prior-art folder (see the spec), which has word-boundary topic lists and tests for false positives.
 
 **Blocked by:** 03
 

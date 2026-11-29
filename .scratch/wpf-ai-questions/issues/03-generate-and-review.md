@@ -2,7 +2,7 @@
 
 **What to build:** The question generator end to end, in the app's existing look. "Generate with AI" appears on each Category in the Kit editor and in the Question Library. The manager picks the Category, which is preset when launched from a Kit, and a count from 1 to 10. The Requisition's title is used for context when launched from a Kit. The configured Engine (ticket 01) returns Suggestions, each a Probe and Guide in the Catalog's style. A review dialog lets the manager edit, accept or reject each one. Accepted Suggestions become Authored Questions (ticket 02). When launched from a Kit, the dialog can also add the accepted ones to that Kit.
 
-Port the prompt, JSON validation and retry from `archive/v2-webapp-ai:v2/app/core/Generator.ps1`. No Candidate data is sent (ADR 0001).
+Port the prompt, JSON validation and retry from `v2/app/core/Generator.ps1` in the prior-art folder (see the spec). No Candidate data is sent (ADR 0001).
 
 **Blocked by:** 01, 02
 

@@ -126,6 +126,17 @@ draw its checkmark column. Two rules keep deletes from "coming back":
 > Reverting either rule reintroduces the bug where a deleted evaluation is rebuilt
 > from the stale `ratings` map on the next load.
 
+### Authored Questions
+The manager's own Questions live in `<data folder>\authored-questions.json`
+(format: [docs/authored-questions.md](docs/authored-questions.md)), loaded into
+`$Data.AuthoredQuestions`. They are **never** written into the Catalog:
+`Get-CatalogWithAuthored` merges them into an in-memory copy for the Question
+Library and Build/Pick from Catalog, so `$Data.Catalog`, exports and
+`data/categories.json` stay the shipped Catalog. Change them only through
+`Add-AuthoredQuestion` / `Remove-AuthoredQuestion` (atomic save). A Kit stores
+its own copy (`source='authored'`, `authoredId` for provenance only), so
+deleting one never changes a Kit. A bad file is a WARN and is ignored.
+
 ### Per-candidate score scope
 The derived score appears **only** on the Candidates list (ring/bar + default
 sort) and the Excel export. It was removed from the Dashboard and Analytics

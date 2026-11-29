@@ -46,7 +46,7 @@ $Script:QuestionLibraryXaml = @'
       <TextBlock Grid.Row="0" Style="{StaticResource H3}" Text="Question Library" Margin="0,0,0,4"/>
       <TextBlock Grid.Row="1" Style="{StaticResource Caption}" TextWrapping="Wrap"
                  Margin="0,0,0,12"
-                 Text="Read-only base set. Custom additions live per kit."/>
+                 Text="Read-only base set plus your authored questions. Custom additions live per kit."/>
       <TextBox  x:Name="LibSearch" Grid.Row="2" Style="{StaticResource SearchField}" Margin="0,0,0,12"
                 ToolTip="Filter by category, probe text, or interviewer guide"/>
       <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto">
@@ -102,6 +102,7 @@ function _Library-MatchesSearch {
         $CatalogCategory.description
         $Question.probe
         $Question.guide
+        $(if (Test-IsAuthoredQuestion $Question) { 'authored' })
     ) -join "`n"
     return ($hay.ToLowerInvariant().IndexOf($n) -ge 0)
 }
@@ -249,13 +250,17 @@ function _Library-BuildQuestionCard {
     $headerRow.Orientation = 'Horizontal'
     $headerRow.Margin = '0,0,0,8'
 
+    # Authored Questions (the manager's own) get the AUTHORED pill in the
+    # shared authored colour in place of the Q<n> catalog number.
+    $isAuthored = Test-IsAuthoredQuestion $Question
     $pill = New-Object System.Windows.Controls.Border
-    $pill.Background    = _Library-MakeBrush '#0B2C45'
+    $pill.Background    = if ($isAuthored) { New-AuthoredBrush } else { _Library-MakeBrush '#0B2C45' }
     $pill.CornerRadius  = New-Object System.Windows.CornerRadius 4
     $pill.Padding       = '7,2'
     $pill.VerticalAlignment = 'Center'
+    if ($isAuthored) { $pill.ToolTip = (Get-AuthoredStyle).ToolTip }
     $pillText = New-Object System.Windows.Controls.TextBlock
-    $pillText.Text       = "Q$($Question.index)"
+    $pillText.Text       = if ($isAuthored) { (Get-AuthoredStyle).Label } else { "Q$($Question.index)" }
     $pillText.Foreground = [System.Windows.Media.Brushes]::White
     $pillText.FontSize   = 11
     $pillText.FontWeight = 'Bold'
@@ -277,7 +282,41 @@ function _Library-BuildQuestionCard {
         $catChip.Child = $catChipText
         [void]$headerRow.Children.Add($catChip)
     }
-    [void]$stack.Children.Add($headerRow)
+    if ($isAuthored) {
+        # Header + a delete control on the right (the kit rows' IconBtn X).
+        # Pattern (b) handler: per-card identity on .Tag, no GetNewClosure.
+        $headerGrid = New-Object System.Windows.Controls.Grid
+        $hc1 = New-Object System.Windows.Controls.ColumnDefinition; $hc1.Width = '*'
+        $hc2 = New-Object System.Windows.Controls.ColumnDefinition; $hc2.Width = 'Auto'
+        [void]$headerGrid.ColumnDefinitions.Add($hc1); [void]$headerGrid.ColumnDefinitions.Add($hc2)
+        $headerGrid.Margin = $headerRow.Margin
+        $headerRow.Margin  = '0'
+        [void]$headerGrid.Children.Add($headerRow)
+
+        $btnDel = New-Object System.Windows.Controls.Button
+        $btnDel.Content = [char]0x2715  # MULTIPLICATION X
+        $btnDel.Style   = $Script:Shell.FindResource('IconBtn')
+        $btnDel.ToolTip = 'Delete this authored question (kits that use it keep their copy)'
+        $btnDel.VerticalAlignment = 'Top'
+        $btnDel.Tag = @{ AuthoredId = [string]$Question.authoredId; Probe = [string]$Question.probe }
+        $btnDel.Add_Click({
+            param($sender, $eventArgs)
+            $probeText = [string]$sender.Tag.Probe
+            if ($probeText.Length -gt 120) { $probeText = $probeText.Substring(0, 117) + '...' }
+            $confirm = [System.Windows.MessageBox]::Show(
+                ("Delete this authored question?`n`n{0}`n`nKits that already use it keep their own copy." -f $probeText),
+                'Delete Authored Question','YesNo','Question')
+            if ($confirm -ne 'Yes') { return }
+            $content = $Script:Shell.FindName('ContentHost')
+            $root = if ($content -and $content.Children.Count -gt 0) { $content.Children[0] } else { $null }
+            _Library-DeleteAuthoredQuestion -Id $sender.Tag.AuthoredId -Root $root
+        })
+        [System.Windows.Controls.Grid]::SetColumn($btnDel, 1)
+        [void]$headerGrid.Children.Add($btnDel)
+        [void]$stack.Children.Add($headerGrid)
+    } else {
+        [void]$stack.Children.Add($headerRow)
+    }
 
     # ----- probe text ----------------------------------------------------
     $probe = New-Object System.Windows.Controls.TextBlock
@@ -310,6 +349,24 @@ function _Library-BuildQuestionCard {
     return $card
 }
 
+function _Library-DeleteAuthoredQuestion {
+    <#
+    Deletes one Authored Question (file + memory) and re-renders the Library.
+    The confirmation lives in the click handler so this stays testable.
+    Kits keep their own copies, so no Kit changes.
+    #>
+    param([string]$Id, $Root)
+    try {
+        $removed = Remove-AuthoredQuestion -Data $Script:ShellData -Id $Id
+    } catch {
+        [System.Windows.MessageBox]::Show(("The authored question could not be deleted:`n{0}" -f $_.Exception.Message),
+            'TrueHire','OK','Warning') | Out-Null
+        return
+    }
+    if ($removed) { Set-ShellStatus 'Authored question deleted.' }
+    if ($Root) { _Library-Refresh -Root $Root }
+}
+
 function _Library-Refresh {
     <#
     Re-renders the rail counts AND the right pane against current state
@@ -322,7 +379,8 @@ function _Library-Refresh {
 
     $data = $Script:ShellData
     if (-not $data -or -not $data.Catalog -or -not $data.Catalog.categories) { return }
-    $catalog = $data.Catalog
+    # Shipped Catalog + the manager's Authored Questions (an in-memory copy).
+    $catalog = Get-CatalogWithAuthored $data
     $needle  = "$($Script:LibrarySearchText)"
 
     $catList     = $Root.FindName('LibCatList')
@@ -360,10 +418,14 @@ function _Library-Refresh {
     }
 
     # ----- footer caption ---------------------------------------------
-    $totalQ = 0
-    foreach ($cc in @($catalog.categories)) { $totalQ += @($cc.questions).Count }
+    $totalQ = 0; $totalAuthored = 0
+    foreach ($cc in @($catalog.categories)) {
+        $totalQ += @($cc.questions).Count
+        foreach ($q in @($cc.questions)) { if (Test-IsAuthoredQuestion $q) { $totalAuthored++ } }
+    }
     $totalCats = @($catalog.categories).Count
-    $footer.Text = ("{0} probes across {1} categories." -f $totalQ, $totalCats) + `
+    $authoredNote = if ($totalAuthored -gt 0) { " Includes {0} of your authored questions." -f $totalAuthored } else { '' }
+    $footer.Text = ("{0} probes across {1} categories.{2}" -f $totalQ, $totalCats, $authoredNote) + `
                    "`nCatalog file is read-only. Add custom probes per kit via Interview Kits."
 
     # ----- right pane --------------------------------------------------
