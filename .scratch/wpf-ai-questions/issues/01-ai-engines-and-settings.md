@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** done
+**Status:** resolved
 
 - [x] Settings gains an "AI" section, styled like the rest of Settings, where the manager picks the Engine and a model where relevant
 - [x] The CLI Engines are detected when installed, show as unavailable when not, and need no key
