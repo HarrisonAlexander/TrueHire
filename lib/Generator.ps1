@@ -6,7 +6,8 @@ manager accepts into Authored Questions. No Candidate data is ever sent
 (ADR 0001).
 
   New-QuestionGenerationPrompt   the prompt (Category, description, its Catalog
-                                 Questions as style examples, Requisition title)
+                                 Questions as style examples, Requisition title,
+                                 the manager's optional steering note)
   ConvertFrom-SuggestionReply    validates the AI's free-text reply as JSON
   Start-QuestionGeneration       runs the generation in the background:
                                  one Engine turn, one retry when the reply is
@@ -35,8 +36,15 @@ $Script:GenerateTimeoutSec = 120
 
 $Script:GenerateSystemPrompt = 'You write behavioral interview questions for a structured interview. Reply with JSON only.'
 
+$Script:GuidanceMaxLength = 500
+
 function New-QuestionGenerationPrompt {
-    param([Parameter(Mandatory)]$Category, [string]$RequisitionTitle, [Parameter(Mandatory)][int]$Count)
+    <#
+    -Guidance is the manager's optional free-text steer ("focus on remote
+    teams"). It sits after the Category and before the fixed rules, so the
+    format, the protected-characteristic rule and the JSON shape still win.
+    #>
+    param([Parameter(Mandatory)]$Category, [string]$RequisitionTitle, [Parameter(Mandatory)][int]$Count, [string]$Guidance)
     $name = Get-CatalogCategoryName $Category
     $plural = if ($Count -eq 1) { 'Question' } else { 'Questions' }
     $sb = New-Object System.Text.StringBuilder
@@ -58,6 +66,13 @@ function New-QuestionGenerationPrompt {
         $i++
         [void]$sb.AppendLine("$i. probe: $($q.probe)")
         [void]$sb.AppendLine("   guide: $($q.guide)")
+    }
+    $steer = ([string]$Guidance).Trim()
+    if ($steer) {
+        if ($steer.Length -gt $Script:GuidanceMaxLength) { $steer = $steer.Substring(0, $Script:GuidanceMaxLength) }
+        [void]$sb.AppendLine()
+        [void]$sb.AppendLine('The hiring manager added this note to steer the Questions. Follow it where it fits the Category and the rules below:')
+        [void]$sb.AppendLine("`"$steer`"")
     }
     [void]$sb.AppendLine()
     [void]$sb.AppendLine('Never ask about age, family or marital status, pregnancy, health or disability, religion, nationality, race or any other protected characteristic.')
@@ -303,14 +318,14 @@ function Start-QuestionGeneration {
     Throws (before anything is sent) for a bad count, a Category that is not in
     the Catalog, or no Engine set up. -Model / -Engine override Settings (tests).
     #>
-    param([Parameter(Mandatory)]$Data, [string]$CategoryId, $Count, [string]$RequisitionTitle, [string]$Engine, [string]$Model,
+    param([Parameter(Mandatory)]$Data, [string]$CategoryId, $Count, [string]$RequisitionTitle, [string]$Guidance, [string]$Engine, [string]$Model,
         [int]$TimeoutSec = $Script:GenerateTimeoutSec, [scriptblock]$OnComplete, $Context)
     $n = 0
     if (-not [int]::TryParse([string]$Count, [ref]$n) -or $n -lt 1 -or $n -gt 10) { throw 'Choose how many questions to draft: a whole number from 1 to 10.' }
     $category = Get-GenerateCategory $Data $CategoryId
     if (-not $category) { throw ("Category '{0}' is not in the Catalog, so questions cannot be drafted for it." -f $CategoryId) }
     if (-not $TimeoutSec -or $TimeoutSec -le 0) { $TimeoutSec = $Script:GenerateTimeoutSec }
-    $prompt = New-QuestionGenerationPrompt -Category $category -RequisitionTitle $RequisitionTitle -Count $n
+    $prompt = New-QuestionGenerationPrompt -Category $category -RequisitionTitle $RequisitionTitle -Count $n -Guidance $Guidance
     $reqArgs = @{ Settings = $Data.Settings; Prompt = $prompt; System = $Script:GenerateSystemPrompt }
     if ($Engine) { $reqArgs.Engine = $Engine }
     if ($PSBoundParameters.ContainsKey('Model') -and $Model) { $reqArgs.Model = $Model }

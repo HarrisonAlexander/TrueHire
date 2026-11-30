@@ -248,7 +248,10 @@ to the real provider or a fake on this PC.
    kit-local Categories get no button.
 2. **Generate** (lib/Generator.ps1). `New-QuestionGenerationPrompt` sends the
    Category name, description, its Catalog Questions as style examples, the
-   Requisition title if any, and the count (1–10) — nothing about Candidates.
+   Requisition title if any, the count (1–10), and the manager's optional
+   "Steer the AI" note (`-Guidance`: trimmed, capped at
+   `$Script:GuidanceMaxLength` = 500 chars, placed before the fixed rules so it
+   can't override them; sent only, never saved) — nothing about Candidates.
    `ConvertFrom-SuggestionReply` requires JSON with a non-empty probe and guide
    per item; a malformed reply gets **exactly one** retry. The whole
    generation, retry included, shares **one** 120 s deadline
@@ -329,6 +332,12 @@ These patterns look reasonable but bite under PowerShell 5.1 + WPF.
    fails with "Cannot find an overload for ExtractToDirectory", so every Import
    fails. `TrueHire.ps1` resets the path with `Get-WindowsPowerShellModulePath`
    (lib/Export.ps1) before any module loads; keep that line ahead of the boot.
+
+9. **Dialogs are fixed-size.** `ConvertTo-Window` turns the default
+   `ResizeMode` (CanResize) into `NoResize`. A tiling window manager (GlazeWM)
+   tiles every resizable window to fill the screen, so a resizable dialog opened
+   huge; a fixed-size one floats at its designed size. A window that sets its
+   own `ResizeMode` (the shell's `CanMinimize`) keeps it.
 
 ## Build & packaging
 

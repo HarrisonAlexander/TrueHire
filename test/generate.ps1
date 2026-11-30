@@ -104,6 +104,15 @@ Check 'Guides are asked for in the Catalog''s evidence-seeking pattern' {
     Expect ($p.Contains('("Did the candidate...?"), then the weak evidence ("Was there...?")')) 'pattern missing'
 }
 
+Check 'a steering note is sent trimmed, capped, and ahead of the fixed rules; a blank one adds nothing' {
+    $p = New-QuestionGenerationPrompt -Category $ps -Count 2 -Guidance '  focus on remote teams  '
+    $long = New-QuestionGenerationPrompt -Category $ps -Count 2 -Guidance ('x' * 600)
+    $blank = New-QuestionGenerationPrompt -Category $ps -Count 2 -Guidance '   '
+    Expect ($p.Contains('"focus on remote teams"') -and $p.IndexOf('remote teams') -lt $p.IndexOf('Never ask') -and
+            $long.Contains('"' + ('x' * 500) + '"') -and -not $long.Contains('x' * 501) -and
+            $blank -notmatch 'steer' -and $blank -eq (New-QuestionGenerationPrompt -Category $ps -Count 2)) 'wrong'
+}
+
 Check 'with no Requisition, the prompt says nothing about one; one Question is singular' {
     $p = New-QuestionGenerationPrompt -Category $ps -Count 1
     Expect ($p -match 'exactly 1 new Question for' -and $p -notmatch 'Requisition') 'wrong'
@@ -290,6 +299,16 @@ Check 'while generating, a progress line with Cancel shows; then each Suggestion
             $cards[0].Flags) ("busy={0} cards={1}" -f $busy, $cards.Count)
 }
 
+Check 'the steering note typed in the dialog reaches the Engine, and the box locks while generating' {
+    Use-Model 'gen-good'
+    $u = (New-GenerateWindow -Data $data -CategoryId 'Problem_Solving' -KitId $kit.id).Ui
+    $u.Guidance.Text = 'keep them suitable for entry-level analysts'
+    Click $u.Generate
+    $locked = -not $u.Guidance.IsEnabled
+    [void](Wait-Dispatcher { $null -eq $u.Gen } 30)
+    Expect ($locked -and $u.Guidance.IsEnabled -and (Get-FakeLastPrompt).Contains('keep them suitable for entry-level analysts')) ("locked={0}" -f $locked)
+}
+
 Check 'Accept saves the edited Suggestion as an Authored Question and adds a copy to the Kit' {
     $u = $Script:DlgUi
     $c = @($u.Cards.Values)[0]
@@ -300,7 +319,7 @@ Check 'Accept saves the edited Suggestion as an Authored Question and adds a cop
     $kq = @(@($k.categories | Where-Object id -eq 'Problem_Solving').questions) | Where-Object { $_.source -eq 'authored' }
     $onDisk = (Get-Content $Script:KitsPath -Raw) -match 'did not hold, and what you changed'
     Expect ($aq -and $aq.category_id -eq 'Problem_Solving' -and $aq.id -match '^aq-' -and @($kq).Count -eq 1 -and $kq.authoredId -eq $aq.id -and
-            $onDisk -and $c.Probe.IsReadOnly -and $c.Accept.Visibility -eq 'Collapsed' -and $c.State.Text -match 'Accepted') ("aq={0} kq={1} disk={2}" -f [bool]$aq, @($kq).Count, $onDisk)
+            @($u.KitQuestionIds).Count -eq 1 -and $u.KitQuestionIds[0] -eq $kq.id -and $onDisk -and $c.Probe.IsReadOnly -and $c.Accept.Visibility -eq 'Collapsed' -and $c.State.Text -match 'Accepted') ("aq={0} kq={1} disk={2}" -f [bool]$aq, @($kq).Count, $onDisk)
 }
 
 Check 'when kits.json cannot be saved, the Kit in memory is left as it was and the card says so' {

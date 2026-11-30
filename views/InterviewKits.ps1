@@ -122,6 +122,45 @@ $Script:ExpandedQuestionId = $null
 # Pending-new-question hashtable, or $null. Set by '+ Add Question';
 # rendered as an extra expanded-editor block at the bottom of the panel.
 $Script:PendingNewQuestion = $null
+# One-shot: the question ids the next render scrolls to (the topmost of
+# them) and, with ScrollToFlash, briefly highlights. Set through
+# Set-KitScrollTarget by '+ Add Question' (the pending editor), saving a new
+# question, Build from Catalog and Generate with AI's "add to this kit".
+# Consumed - cleared - by that render.
+$Script:ScrollToQuestionIds = @()
+$Script:ScrollToFlash       = $false
+
+function Set-KitScrollTarget {
+    <# Cross-file entry (CLAUDE.md gotcha 4): the next Kits render scrolls to these questions. #>
+    param([string[]]$QuestionIds, [switch]$Flash)
+    $Script:ScrollToQuestionIds = @($QuestionIds | Where-Object { $_ })
+    $Script:ScrollToFlash       = [bool]$Flash
+}
+
+function _ScrollIntoViewOnLoad {
+    <#
+    Scrolls $Element into view in its ScrollViewer once it is laid out, so a
+    question added at the bottom of a long kit is on screen, not below it.
+    -Flash fades a light-blue highlight off the row so the eye finds it.
+    -NoScroll only highlights (the further rows of a batch, below the first).
+    #>
+    param([System.Windows.FrameworkElement]$Element, [switch]$Flash, [switch]$NoScroll)
+    if (-not $NoScroll) {
+        $Element.Add_Loaded({
+            param($sender, $eventArgs)
+            $sender.BringIntoView()
+        })
+    }
+    if ($Flash -and $Element -is [System.Windows.Controls.Border]) {
+        $brush = New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString('#E1EEF9'))
+        $Element.Background = $brush
+        $fade = New-Object System.Windows.Media.Animation.ColorAnimation
+        $fade.To = [System.Windows.Media.Colors]::Transparent
+        $fade.BeginTime = [TimeSpan]::FromMilliseconds(900)
+        $fade.Duration  = [System.Windows.Duration]::new([TimeSpan]::FromMilliseconds(1200))
+        $brush.BeginAnimation([System.Windows.Media.SolidColorBrush]::ColorProperty, $fade)
+    }
+}
 
 function Clear-PendingKitQuestion {
     <#
@@ -925,6 +964,7 @@ function Save-KitQuestionEdit {
         _AppendToKitCategory $kit $newCatId $newQ -Name $newCatName -Custom:$newCatIsCustom
         $Script:PendingNewQuestion  = $null
         $Script:ExpandedQuestionId  = $null
+        Set-KitScrollTarget $newQ.id -Flash
     } else {
         # Find the existing question and mutate in place.
         $foundCat = $null; $foundQ = $null
@@ -1248,6 +1288,7 @@ function Apply-KitBuilderSelection {
     $kit = Get-KitById $data $KitId
     if (-not $kit) { return }
     $added = 0
+    $addedIds = @()
     foreach ($cid in $RowState.Keys) {
         $st = $RowState[$cid]
         $picked = @($st.QStates | Where-Object { $_.Selected } | Sort-Object { [int]$_.Index })
@@ -1268,9 +1309,11 @@ function Apply-KitBuilderSelection {
                 }
             }
             _AppendToKitCategory $kit $cid $newQ
+            $addedIds += $newQ.id
             $added++
         }
     }
+    Set-KitScrollTarget $addedIds -Flash
     Save-Kits $data
     Set-ShellStatus ("Added {0} questions to '{1}'." -f $added, $kit.name)
     Show-View 'TabKits'
@@ -1642,6 +1685,12 @@ function Show-InterviewKitsView {
             # section so the per-question reorder (arrows grey at section edges)
             # reads correctly; RowIndex/TotalRows passed to _QuestionRow are
             # already per-category and still drive arrow enablement.
+            # Scroll to the first (topmost) target; highlight every target.
+            $scrollIds = @{}
+            foreach ($sid in @($Script:ScrollToQuestionIds)) { if ($sid) { $scrollIds[[string]$sid] = $true } }
+            $scrollFlash = $Script:ScrollToFlash
+            $scrolled = $false
+            Set-KitScrollTarget @()
             $catList = @($kit.categories)
             for ($ci = 0; $ci -lt $catList.Count; $ci++) {
                 $cat = $catList[$ci]
@@ -1649,7 +1698,12 @@ function Show-InterviewKitsView {
                 [void]$qPanel.Children.Add( (_BuildCategorySectionHeader $cat $catQs.Count $ci $catList.Count) )
                 for ($qi = 0; $qi -lt $catQs.Count; $qi++) {
                     $q = $catQs[$qi]
-                    [void]$qPanel.Children.Add( (_QuestionRow ($qi + 1) $cat $q $qi $catQs.Count) )
+                    $row = _QuestionRow ($qi + 1) $cat $q $qi $catQs.Count
+                    if ($scrollIds.ContainsKey([string]$q.id)) {
+                        _ScrollIntoViewOnLoad $row -Flash:$scrollFlash -NoScroll:$scrolled
+                        $scrolled = $true
+                    }
+                    [void]$qPanel.Children.Add($row)
                     if ($Script:ExpandedQuestionId -eq $q.id) {
                         [void]$qPanel.Children.Add( (_QuestionRowExpanded $cat $q $false) )
                     }
@@ -1665,7 +1719,9 @@ function Show-InterviewKitsView {
                     source = 'custom'
                 }
                 # Cat=$null lets _QuestionRowExpanded show the combo with no pre-selection.
-                [void]$qPanel.Children.Add( (_QuestionRowExpanded $null $pendingQ $true) )
+                $pendingEditor = _QuestionRowExpanded $null $pendingQ $true
+                if ($scrollIds.ContainsKey([string]$pendingQ.id)) { _ScrollIntoViewOnLoad $pendingEditor }
+                [void]$qPanel.Children.Add($pendingEditor)
             }
         }
     } else {
@@ -1733,12 +1789,14 @@ function Show-InterviewKitsView {
         if ($Script:PendingNewQuestion) {
             # Already adding one - just make sure the expanded editor is on it.
             $Script:ExpandedQuestionId = $Script:PendingNewQuestion.id
+            Set-KitScrollTarget $Script:PendingNewQuestion.id
             Show-View 'TabKits'
             return
         }
         $newId = (New-KitQuestionId)
         $Script:PendingNewQuestion = @{ id = $newId; categoryId = ''; probe = ''; guide = '' }
         $Script:ExpandedQuestionId = $newId
+        Set-KitScrollTarget $newId
         Show-View 'TabKits'
     })
 

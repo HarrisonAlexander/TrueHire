@@ -6,7 +6,8 @@ Opened from a Category's "Generate with AI" button in the Kit editor
 Suggestions can also be copied into that Kit) and from the Question Library
 (any Category; accepted Suggestions are only saved as Authored Questions).
 
-The manager picks the Category and a count (1-10) and clicks Generate. The
+The manager picks the Category and a count (1-10), optionally types a short
+note to steer the AI (sent with the prompt, never saved), and clicks Generate. The
 generation (lib\Generator.ps1) runs in the background with a progress line and
 Cancel, so the window stays responsive. Each Suggestion then shows as a card
 with an editable Probe and Guide, a flag line (filled by ticket 04 through
@@ -30,7 +31,7 @@ gotchas 2 and 3); per-card identity rides on each button's .Tag.
 $Script:GenerateXaml = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Generate with AI" Width="760" Height="720"
+        Title="Generate with AI" Width="760" Height="780"
         WindowStartupLocation="CenterOwner"
         Background="{StaticResource PageBg}" FontFamily="Segoe UI">
   <Grid>
@@ -67,6 +68,9 @@ $Script:GenerateXaml = @'
           <Button x:Name="GenGenerate" Grid.Column="2" Content="Generate" Style="{StaticResource BlueBtn}"
                   Margin="12,0,0,0" VerticalAlignment="Bottom"/>
         </Grid>
+        <TextBlock Style="{StaticResource MicroLabel}" Text="STEER THE AI (OPTIONAL)" Margin="0,12,0,4"/>
+        <TextBox x:Name="GenGuidance" Style="{StaticResource MultilineField}" MinHeight="44" MaxLength="500"
+                 ToolTip="For example: focus on leading remote teams, or keep them suitable for entry-level roles. Don't include anything about a candidate."/>
         <TextBlock x:Name="GenContext" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,8,0,0"/>
         <StackPanel x:Name="GenProgress" Orientation="Horizontal" Margin="0,10,0,0" Visibility="Collapsed">
           <TextBlock x:Name="GenProgressText" Style="{StaticResource Body}" VerticalAlignment="Center"/>
@@ -113,7 +117,8 @@ function New-GenerateWindow {
     Builds the review dialog and wires it. Returns @{ Window; Ui }.
     $Ui.Cards is an ordered map of Suggestion id -> @{ Suggestion; Card; Probe;
     Guide; Flags; State; Accept; Reject }. $Ui.Accepted lists the stored
-    Authored Questions; $Ui.KitChanged is $true once a copy went into the Kit.
+    Authored Questions; $Ui.KitChanged is $true once a copy went into the Kit,
+    and $Ui.KitQuestionIds lists those copies (the Kit editor scrolls to them).
     #>
     param([Parameter(Mandatory)]$Data, [string]$CategoryId, [string]$KitId)
     if (-not $Data.Settings) { $Data.Settings = [pscustomobject]@{} }
@@ -123,7 +128,9 @@ function New-GenerateWindow {
     $ui = @{
         Data = $Data; Window = $w; Kit = $kit; RequisitionTitle = $(if ($job) { [string]$job.title } else { '' })
         Gen = $null; Cards = [ordered]@{}; Accepted = New-Object System.Collections.ArrayList; KitChanged = $false; Seq = 0
+        KitQuestionIds = New-Object System.Collections.ArrayList
         Category = $w.FindName('GenCategory'); CountBox = $w.FindName('GenCount'); Generate = $w.FindName('GenGenerate')
+        Guidance = $w.FindName('GenGuidance')
         Context = $w.FindName('GenContext'); Progress = $w.FindName('GenProgress'); ProgressText = $w.FindName('GenProgressText')
         Cancel = $w.FindName('GenCancel'); Status = $w.FindName('GenStatus'); List = $w.FindName('GenList')
         AddToKit = $w.FindName('GenAddToKit'); Close = $w.FindName('GenClose')
@@ -146,7 +153,7 @@ function New-GenerateWindow {
     $ui.CountBox.SelectedIndex = 2   # 3
 
     $ctx = if ($ui.RequisitionTitle) { "For the $($ui.RequisitionTitle) requisition. " } else { '' }
-    $ui.Context.Text = $ctx + 'No candidate information is sent.'
+    $ui.Context.Text = $ctx + 'No candidate information is sent, so keep candidate details out of the note above.'
     if ($kit) { $ui.AddToKit.Visibility = 'Visible' }
 
     $problem = Get-GenerateEngineProblem $Data.Settings
@@ -180,7 +187,7 @@ function Start-GenerateDialogRun {
     $catId = if ($Ui.Category.SelectedItem) { [string]$Ui.Category.SelectedItem.Tag } else { '' }
     $count = [int]$Ui.CountBox.SelectedItem
     try {
-        $Ui.Gen = Start-QuestionGeneration -Data $Ui.Data -CategoryId $catId -Count $count -RequisitionTitle $Ui.RequisitionTitle -Context $Ui -OnComplete {
+        $Ui.Gen = Start-QuestionGeneration -Data $Ui.Data -CategoryId $catId -Count $count -RequisitionTitle $Ui.RequisitionTitle -Guidance $Ui.Guidance.Text -Context $Ui -OnComplete {
             param($Result, $u)
             # Runs on the UI thread; $u is this dialog's UI-state hashtable (passed as -Context).
             Complete-GenerateDialogRun $u $Result
@@ -197,6 +204,7 @@ function Start-GenerateDialogRun {
     $Ui.Generate.IsEnabled = $false
     $Ui.Category.IsEnabled = $false
     $Ui.CountBox.IsEnabled = $false
+    $Ui.Guidance.IsEnabled = $false
     _GenSetStatus $Ui ''
 }
 
@@ -207,6 +215,7 @@ function Complete-GenerateDialogRun {
     $Ui.Progress.Visibility = 'Collapsed'
     $Ui.Generate.IsEnabled = $true
     $Ui.CountBox.IsEnabled = $true
+    $Ui.Guidance.IsEnabled = $true
     $Ui.Category.IsEnabled = -not $Ui.CategoryLocked
     switch ($Result.Status) {
         'ok' {
@@ -353,9 +362,10 @@ function Approve-GenerateSuggestion {
         $undo = @(foreach ($b in @($Ui.Kit.categories)) { if ($b) { @{ Bucket = $b; Questions = $b.questions } } })
         $undoCats = $Ui.Kit.categories
         try {
-            [void](Add-AuthoredQuestionToKit -Kit $Ui.Kit -Question $aq)
+            $kq = Add-AuthoredQuestionToKit -Kit $Ui.Kit -Question $aq
             Save-Kits $Ui.Data -ThrowOnError
             $Ui.KitChanged = $true
+            [void]$Ui.KitQuestionIds.Add([string]$kq.id)
             $where += ' and added to this kit'
         } catch {
             $Ui.Kit.categories = $undoCats
@@ -406,6 +416,10 @@ function Show-GenerateDialog {
         if (Get-Command Set-ShellStatus -ErrorAction SilentlyContinue) {
             $suffix = if ($built.Ui.KitChanged) { ' and added to the kit' } else { '' }
             Set-ShellStatus ("{0} authored question{1} saved{2}." -f $n, $(if ($n -eq 1) { '' } else { 's' }), $suffix)
+        }
+        # Scroll the Kit editor to the copies added to the kit, and highlight them.
+        if ($built.Ui.KitQuestionIds.Count -and (Get-Command Set-KitScrollTarget -ErrorAction SilentlyContinue)) {
+            Set-KitScrollTarget ([string[]]$built.Ui.KitQuestionIds) -Flash
         }
         if (Get-Command Show-View -ErrorAction SilentlyContinue) { Show-View $(if ($KitId) { 'TabKits' } else { 'TabLibrary' }) }
     }

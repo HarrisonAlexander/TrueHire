@@ -555,6 +555,14 @@ function ConvertTo-Window {
     # icon.ico isn't present so a stripped deploy still launches.
     $icon = Get-TrueHireIcon
     if ($icon) { try { $w.Icon = $icon } catch { } }
+    # Every window opens at its designed size and stays there. A resizable
+    # window also gets tiled to fill the screen by tiling window managers
+    # (GlazeWM and the like); a fixed-size one floats at its own size. A window
+    # that sets its own ResizeMode (the shell's CanMinimize) keeps it.
+    if ($w.ResizeMode -eq [System.Windows.ResizeMode]::CanResize -or
+        $w.ResizeMode -eq [System.Windows.ResizeMode]::CanResizeWithGrip) {
+        $w.ResizeMode = [System.Windows.ResizeMode]::NoResize
+    }
     Set-WindowUiScale -Window $w
     return $w
 }

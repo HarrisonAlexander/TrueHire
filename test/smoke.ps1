@@ -216,6 +216,19 @@ if ([Math]::Abs($Script:Shell.Width  - $expectW) -lt 0.5 -and
         $Script:Shell.Width, $Script:Shell.Height, [int]$expectW, [int]$expectH) -ForegroundColor Red
 }
 
+# Dialogs open fixed-size (so a tiling window manager floats them instead of
+# filling the screen); the shell keeps its own CanMinimize.
+$resizeBad = @()
+foreach ($dx in @($Script:GenerateXaml, $Script:SettingsXaml)) {
+    if (-not $dx) { $resizeBad += '<missing xaml>'; continue }
+    $dw = ConvertTo-Window -Xaml $dx
+    if ($dw.ResizeMode -ne 'NoResize') { $resizeBad += ('{0}={1}' -f $dw.Title, $dw.ResizeMode) }
+    $dw.Close()
+}
+if ($Script:Shell.ResizeMode -ne 'CanMinimize') { $resizeBad += ('shell={0}' -f $Script:Shell.ResizeMode) }
+if (-not $resizeBad) { Write-Host 'OK   dialogs open fixed-size (NoResize); shell keeps CanMinimize' }
+else { Write-Host ('FAIL window ResizeMode: {0}' -f ($resizeBad -join ', ')) -ForegroundColor Red }
+
 # _BuildCategorySectionHeader: label + pluralized count on the left, and
 # category-reorder arrows on the right that grey at the first/last category.
 # Needs $Script:Shell (set just above) for the IconBtn style lookup.
