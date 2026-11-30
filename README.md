@@ -28,21 +28,21 @@
 ## See it in action
 
 <p align="center">
-  <a href="./assets/readme/truehire-demo.mp4"><img src="./assets/readme/demo-poster.jpg" width="100%" alt="Watch the TrueHire demo, 7 minutes: the TrueHire title over a figure on a mountain ridge at dusk, with a play button."></a>
+  <a href="https://harrisonalexander.github.io/TrueHire/demo/"><img src="./assets/readme/demo-poster.jpg" width="100%" alt="Watch the TrueHire demo, 7 minutes: the TrueHire title over a figure on a mountain ridge at dusk, with a play button."></a>
 </p>
 
 A 7-minute guided tour of the real app, presented by two hosts, H and Marcia. It covers everything from opening a requisition to an evidence-ranked shortlist, with a close look at the AI question generation and its guardrails.
 
-| # | Chapter | What you'll see |
-|---|---|---|
-| 1 | Requisitions and kits | A requisition and its interview kit, category weights, and Build from Catalog |
-| 2 | Choose an AI engine | Five engines in Settings, where API keys are kept, and a live Test with Claude Code |
-| 3 | Generate with AI | What the AI sees (never candidate data), steering it, then editing, accepting and rejecting its drafts |
-| 4 | Guardrails | Steering it toward a protected topic and watching it refuse, the local flags as a backstop, and why the AI never scores anyone |
-| 5 | Evaluate and rank | The six evidence anchors, weighted ranking, the manager's own select call, and printable sheets |
-| 6 | Analytics and wrap | Pipeline analytics with Excel export, and backup and import |
+| # | Chapter | Starts | What you'll see |
+|---|---|---|---|
+| 1 | Requisitions and kits | [1:03](https://harrisonalexander.github.io/TrueHire/demo/?t=63) | A requisition and its interview kit, category weights, and Build from Catalog |
+| 2 | Choose an AI engine | [2:09](https://harrisonalexander.github.io/TrueHire/demo/?t=129) | Five engines in Settings, where API keys are kept, and a live Test with Claude Code |
+| 3 | Generate with AI | [3:05](https://harrisonalexander.github.io/TrueHire/demo/?t=185) | What the AI sees (never candidate data), steering it, then editing, accepting and rejecting its drafts |
+| 4 | Guardrails | [4:22](https://harrisonalexander.github.io/TrueHire/demo/?t=262) | Steering it toward a protected topic and watching it refuse, the local flags as a backstop, and why the AI never scores anyone |
+| 5 | Evaluate and rank | [5:38](https://harrisonalexander.github.io/TrueHire/demo/?t=338) | The six evidence anchors, weighted ranking, the manager's own select call, and printable sheets |
+| 6 | Analytics and wrap | [6:32](https://harrisonalexander.github.io/TrueHire/demo/?t=392) | Pipeline analytics with Excel export, and backup and import |
 
-<sub>Can't play it inline? <a href="./assets/readme/truehire-demo.mp4">Open or download the MP4</a> (34 MB, 1080p).</sub>
+<sub>Plays in your browser on the <a href="https://harrisonalexander.github.io/TrueHire/demo/">demo page</a>, or <a href="./docs/demo/truehire-demo.mp4">download the MP4</a> (34 MB, 1080p).</sub>
 
 <p align="center">
   <img src="./assets/readme/app-on-laptop.jpg" width="100%" alt="The TrueHire dashboard on a laptop: KPI tiles, candidate-stage funnel, requisitions-by-status donut and hires by job requisition.">

@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TrueHire Demo</title>
+  <meta name="description" content="A 7-minute guided tour of TrueHire, behavioral interview analytics with AI that drafts questions and never judges people.">
+  <meta property="og:title" content="TrueHire demo: hire on evidence">
+  <meta property="og:description" content="A 7-minute guided tour of TrueHire, the offline Windows app for structured behavioral interviews.">
+  <meta property="og:image" content="https://harrisonalexander.github.io/TrueHire/demo/poster.jpg">
+  <meta property="og:type" content="video.other">
+  <style>
+    :root {
+      --bg: #070b16; --panel: #0e1526; --line: #1e2a44; --text: #eef2f8; --muted: #9aa8c0;
+      --gold: #f6c26b; --gold-dim: rgba(246,194,107,0.14);
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; background: var(--bg); color: var(--text);
+      font-family: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; }
+    body { background: radial-gradient(ellipse 80% 50% at 50% 0%, #15213d 0%, var(--bg) 70%) no-repeat, var(--bg); min-height: 100vh; }
+    .wrap { max-width: 1180px; margin: 0 auto; padding: 32px 16px 56px; }
+    header { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 20px; }
+    .brand { font-size: 30px; font-weight: 700; letter-spacing: -0.01em; }
+    .brand span { color: var(--gold); }
+    .brand small { display: block; font-size: 13px; font-weight: 600; letter-spacing: 0.28em; text-transform: uppercase; color: var(--gold); margin-top: 4px; }
+    header a { color: var(--muted); text-decoration: none; font-size: 15px; border: 1px solid var(--line); padding: 8px 14px; border-radius: 999px; }
+    header a:hover { color: var(--text); border-color: var(--gold); }
+    .player { position: relative; border-radius: 14px; overflow: hidden; border: 1px solid var(--line);
+      box-shadow: 0 30px 80px rgba(0,0,0,0.55); background: #000; aspect-ratio: 16 / 9; }
+    video { display: block; width: 100%; height: 100%; background: #000; }
+    .below { display: grid; grid-template-columns: 1.1fr 1fr; gap: 28px; margin-top: 28px; }
+    @media (max-width: 860px) { .below { grid-template-columns: 1fr; } }
+    h1 { font-size: 24px; margin: 0 0 10px; }
+    p { color: var(--muted); line-height: 1.6; margin: 0 0 12px; font-size: 16px; }
+    p b { color: var(--text); font-weight: 600; }
+    .chapters { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--panel); }
+    .chapters li + li { border-top: 1px solid var(--line); }
+    .chapters button { all: unset; box-sizing: border-box; cursor: pointer; display: grid; grid-template-columns: 56px 1fr; gap: 12px;
+      width: 100%; padding: 12px 16px; align-items: baseline; }
+    .chapters button:hover, .chapters button:focus-visible { background: var(--gold-dim); }
+    .chapters button[aria-current="true"] { background: var(--gold-dim); box-shadow: inset 3px 0 0 var(--gold); }
+    .t { font-variant-numeric: tabular-nums; color: var(--gold); font-weight: 600; font-size: 14px; }
+    .c b { display: block; font-size: 15px; color: var(--text); }
+    .c span { font-size: 13px; color: var(--muted); }
+    footer { margin-top: 36px; font-size: 13px; color: var(--muted); }
+    footer a { color: var(--gold); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="brand">True<span>Hire</span><small>Behavioral interview analytics</small></div>
+      <a href="https://github.com/HarrisonAlexander/TrueHire">View on GitHub &rarr;</a>
+    </header>
+
+    <div class="player">
+      <video id="v" controls preload="metadata" playsinline poster="poster.jpg">
+        <source src="truehire-demo.mp4" type="video/mp4">
+        Your browser can't play this video. <a href="truehire-demo.mp4">Download the MP4</a>.
+      </video>
+    </div>
+
+    <div class="below">
+      <section>
+        <h1>See TrueHire in action</h1>
+        <p>A 7-minute guided tour of the real app, presented by two hosts, H and Marcia. It runs from opening a requisition to an evidence-ranked shortlist.</p>
+        <p>Most of the tour is about the AI. It <b>drafts interview questions</b> and you review every one. It <b>never sees candidate data</b>. And it <b>never rates, ranks or recommends people</b>: scores are plain arithmetic on the hiring manager's own ratings.</p>
+        <p>TrueHire is a free, offline Windows app (PowerShell + WPF) with no installer. Your data stays on your own disk.</p>
+      </section>
+      <section>
+        <ol class="chapters" id="chapters">
+          <li><button data-t="0"><span class="t">0:00</span><span class="c"><b>Intro</b><span>Hire on evidence</span></span></button></li>
+          <li><button data-t="8"><span class="t">0:08</span><span class="c"><b>Cold open</b><span>What TrueHire is, and who it's for</span></span></button></li>
+          <li><button data-t="63"><span class="t">1:03</span><span class="c"><b>1 · Requisitions and kits</b><span>Interview kits, category weights, Build from Catalog</span></span></button></li>
+          <li><button data-t="129"><span class="t">2:09</span><span class="c"><b>2 · Choose an AI engine</b><span>Five engines, where API keys live, a live Test</span></span></button></li>
+          <li><button data-t="185"><span class="t">3:05</span><span class="c"><b>3 · Generate with AI</b><span>Steer it, then edit, accept or reject its drafts</span></span></button></li>
+          <li><button data-t="262"><span class="t">4:22</span><span class="c"><b>4 · Guardrails</b><span>Protected topics, local flags, the AI never scores anyone</span></span></button></li>
+          <li><button data-t="338"><span class="t">5:38</span><span class="c"><b>5 · Evaluate and rank</b><span>Evidence anchors, weighted ranking, the manager's call</span></span></button></li>
+          <li><button data-t="392"><span class="t">6:32</span><span class="c"><b>6 · Analytics and wrap</b><span>Pipeline analytics, Excel export, backup and import</span></span></button></li>
+        </ol>
+      </section>
+    </div>
+
+    <footer>
+      TrueHire is MIT licensed. <a href="https://github.com/HarrisonAlexander/TrueHire#quick-start">Get started</a> &middot;
+      <a href="truehire-demo.mp4" download>Download the MP4</a> (34 MB, 1080p)
+    </footer>
+  </div>
+
+  <script>
+    const v = document.getElementById('v');
+    const buttons = [...document.querySelectorAll('#chapters button')];
+    const starts = buttons.map(b => Number(b.dataset.t));
+
+    function seek(t, play) {
+      v.currentTime = t;
+      if (play) v.play().catch(() => {});
+    }
+    buttons.forEach(b => b.addEventListener('click', () => seek(Number(b.dataset.t), true)));
+
+    // highlight the chapter that is playing
+    v.addEventListener('timeupdate', () => {
+      let i = 0;
+      while (i + 1 < starts.length && v.currentTime >= starts[i + 1]) i++;
+      buttons.forEach((b, k) => b.setAttribute('aria-current', k === i ? 'true' : 'false'));
+    });
+
+    // ?t=129 (or #t=129) starts at that second: used by the chapter links in the README
+    const q = new URLSearchParams(location.search).get('t') || (location.hash.match(/t=(\d+)/) || [])[1];
+    if (q) v.addEventListener('loadedmetadata', () => seek(Number(q), false), { once: true });
+  </script>
+</body>
+</html>
