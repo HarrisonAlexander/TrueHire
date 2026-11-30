@@ -47,6 +47,32 @@ public static extern int SetCurrentProcessExplicitAppUserModelID(
     [void][_SM.Shell]::SetCurrentProcessExplicitAppUserModelID('TrueHire.App.v3')
 } catch { }
 
+# No console window. Started directly (e.g. "Run with PowerShell"), this
+# process owns a console of its own, which Windows 11 shows as a Windows
+# Terminal tab that cannot be hidden from inside. So restart once with
+# Start-Process -WindowStyle Hidden (a hidden start is never handed to Windows
+# Terminal) and exit. Skipped when the console is shared with another process
+# (a terminal the user typed the command into), when there is no console
+# (TrueHire.exe starts PowerShell with CreateNoWindow), and when
+# TRUEHIRE_HIDDEN_HOST is set (Run-TrueHire.cmd and the restart itself).
+if (-not $env:TRUEHIRE_HIDDEN_HOST) {
+    try {
+        Add-Type -Namespace _SM -Name Console -MemberDefinition @'
+[System.Runtime.InteropServices.DllImport("kernel32.dll")]
+public static extern System.IntPtr GetConsoleWindow();
+[System.Runtime.InteropServices.DllImport("kernel32.dll")]
+public static extern uint GetConsoleProcessList(uint[] list, uint count);
+'@ -ErrorAction SilentlyContinue
+        if ([_SM.Console]::GetConsoleWindow() -ne [IntPtr]::Zero -and
+            [_SM.Console]::GetConsoleProcessList((New-Object UInt32[] 4), 4) -le 1) {   # no [uint] accelerator in 5.1
+            $env:TRUEHIRE_HIDDEN_HOST = '1'   # inherited by the restart
+            Start-Process powershell.exe -WindowStyle Hidden -ArgumentList @(
+                '-NoProfile', '-ExecutionPolicy', 'Bypass', '-STA', '-File', ('"{0}"' -f $PSCommandPath))
+            exit
+        }
+    } catch { }
+}
+
 # ---------- Dot-source library + views ----------
 . (Join-Path $Script:RootDir 'lib\Logging.ps1')
 . (Join-Path $Script:RootDir 'lib\Theme.ps1')
